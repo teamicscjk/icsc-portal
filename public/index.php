@@ -1,0 +1,615 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+$user = current_user();
+$googleClientId = $ENV['GOOGLE_CLIENT_ID'] ?? '';
+$allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ICSC / Three Lanterns — Project ROI & WIP Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <?php if ($googleClientId !== ''): ?>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <?php endif; ?>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+
+<?php if (!$user): ?>
+  <div class="min-h-screen flex items-center justify-center p-6">
+    <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white">KDS</div>
+        <div>
+          <h1 class="text-lg font-semibold text-white">Project ROI & WIP Portal</h1>
+          <p class="text-xs text-slate-400">ICSC &bull; Three Lanterns &bull; Kosakowski Design Services</p>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-300 mb-6 leading-relaxed">
+        Sign in with your authorized <strong>Google Workspace</strong> account to submit project requests, view ROI scores, and track active Work-in-Progress guardrails.
+      </p>
+
+      <div id="login-error" class="hidden mb-4 p-3 rounded-lg bg-rose-950/80 border border-rose-800 text-rose-200 text-xs"></div>
+
+      <?php if ($googleClientId !== '' && !str_starts_with($googleClientId, 'your-')): ?>
+        <div class="flex justify-center py-2">
+          <div id="g_id_onload"
+               data-client_id="<?= htmlspecialchars($googleClientId) ?>"
+               data-context="signin"
+               data-ux_mode="popup"
+               data-callback="handleGoogleCredential"
+               data-auto_prompt="false">
+          </div>
+          <div class="g_id_signin"
+               data-type="standard"
+               data-shape="rectangular"
+               data-theme="filled_black"
+               data-text="signin_with"
+               data-size="large"
+               data-logo_alignment="left">
+          </div>
+        </div>
+      <?php else: ?>
+        <div class="p-3 rounded-lg bg-amber-950/60 border border-amber-800 text-amber-200 text-xs mb-4">
+          Set <code>GOOGLE_CLIENT_ID</code> in <code>.env</code> to enable Google Workspace SSO.
+        </div>
+      <?php endif; ?>
+
+      <?php if ($allowDevLogin): ?>
+        <div class="mt-6 pt-5 border-t border-slate-800">
+          <p class="text-[11px] uppercase tracking-wider text-slate-500 mb-2">Local Dev Quick Sign-In (ALLOW_DEV_LOGIN=1)</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="devLogin('jonathan@kos-designs.com')" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Jonathan (Admin)</button>
+            <button onclick="devLogin('curtis.davis@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Curtis (Client)</button>
+            <button onclick="devLogin('kyle.mcnulty@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Kyle (Client)</button>
+            <button onclick="devLogin('billing@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Billing</button>
+          </div>
+        </div>
+      <?php endif; ?>
+    </div>
+  </div>
+
+  <script>
+    async function handleGoogleCredential(response) {
+      const res = await fetch('/auth_google.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: response.credential })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        const el = document.getElementById('login-error');
+        el.textContent = data.error || 'Authentication failed';
+        el.classList.remove('hidden');
+      }
+    }
+    async function devLogin(email) {
+      const res = await fetch('/auth_google.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dev_login', email })
+      });
+      const data = await res.json();
+      if (data.ok) window.location.reload();
+      else alert(data.error || 'Dev login failed');
+    }
+  </script>
+
+<?php else: ?>
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm">KDS</div>
+        <div>
+          <h1 class="text-base font-semibold text-white">ICSC / Three Lanterns — Project ROI & WIP Tracker</h1>
+          <p class="text-xs text-slate-400">1–3 Weighted Value Filter (15+ pts = Active Queue) &bull; FreshBooks Synced</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 border border-slate-700 text-slate-200">
+          <?= htmlspecialchars($user['name']) ?>
+          <span class="ml-1 text-indigo-400 uppercase text-[10px] font-bold">(<?= htmlspecialchars($user['role']) ?>)</span>
+        </span>
+        <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div id="guardrail-banner" class="hidden p-4 rounded-xl border text-sm font-medium"></div>
+
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Unbilled WIP</p>
+        <p id="kpi-wip" class="text-2xl font-bold text-white mt-1">$0.00</p>
+        <p id="kpi-wip-sub" class="text-xs text-slate-400 mt-1">Loading...</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">WIP Guardrail Cap</p>
+        <p id="kpi-cap" class="text-2xl font-bold text-indigo-400 mt-1">$2,000.00</p>
+        <p id="kpi-headroom" class="text-xs text-slate-400 mt-1">Headroom: $0.00</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Active High-ROI Queue</p>
+        <p id="kpi-active" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">Score &ge; 15 / 21 pts</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Backlog / Deposit Gate</p>
+        <p id="kpi-backlog" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">Score &lt; 15 pts (50% deposit unlocks)</p>
+      </div>
+    </section>
+
+    <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+      <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
+      <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
+      <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800">+ Submit Request</button>
+      <?php endif; ?>
+      <?php if ($user['role'] === 'admin'): ?>
+      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800">Admin & Access Control</button>
+      <?php endif; ?>
+    </div>
+
+    <section id="tab-queue" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 bg-slate-950/50">
+              <th class="py-3 px-4">Project</th>
+              <th class="py-3 px-3">Entity</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3">ROI Score (1–3)</th>
+              <th class="py-3 px-3">Hours (Logged / Est)</th>
+              <th class="py-3 px-3">Unbilled WIP</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="projects-tbody" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+
+      <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 grid grid-cols-1 md:grid-cols-5 gap-3">
+        <div><strong class="text-slate-200">Revenue & Retention (2x):</strong> 1=None, 2=Indirect, 3=New MRR / Stops Churn</div>
+        <div><strong class="text-slate-200">Speed to ROI (2x):</strong> 1=3+ mos, 2=30–90d, 3=&le;30 days</div>
+        <div><strong class="text-slate-200">Cost Savings (1x):</strong> 1=Minor, 2=Saves admin hrs, 3=Cuts license/fee</div>
+        <div><strong class="text-slate-200">Customer CX (1x):</strong> 1=Internal, 2=Polish, 3=Cuts support tickets</div>
+        <div><strong class="text-slate-200">Uptime/Risk (1x):</strong> 1=Low risk, 2=Minor bug, 3=Prevents outage/block</div>
+      </div>
+    </section>
+
+    <section id="tab-intake" class="hidden max-w-2xl bg-slate-900 border border-slate-800 rounded-xl p-6">
+      <h2 class="text-base font-semibold text-white mb-1">Submit New Project / Task Request</h2>
+      <p class="text-xs text-slate-400 mb-5">All requests are scored on the 1–3 ROI matrix (21 pts max). Items scoring 15+ enter the active sprint queue; items under 15 enter the backlog or can be fast-tracked with a 50% deposit.</p>
+
+      <form id="intake-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs text-slate-300 mb-1">Project / Task Title *</label>
+            <input type="text" name="title" required placeholder="e.g., Automated Splynx Past-Due SMS Reminder" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Entity / Domain</label>
+            <select name="entity" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+              <option value="ICSC">ICSC</option>
+              <option value="Three Lanterns">Three Lanterns</option>
+              <option value="Both">Both</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Business Goal / Problem Solved *</label>
+          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">1. Revenue & Retention (2x weight)</label>
+            <select name="score_revenue" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+              <option value="3">3 — High: Direct MRR, overage capture, or stops churn</option>
+              <option value="2">2 — Moderate: Supports retention / upsell</option>
+              <option value="1">1 — Low: No direct billing impact</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">2. Speed to ROI (2x weight)</label>
+            <select name="score_speed" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+              <option value="3">3 — Immediate: Pays off within 30 days</option>
+              <option value="2">2 — Moderate: 30–90 days</option>
+              <option value="1">1 — Long-term: 3+ months</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">3. Hard Cost Savings (1x weight)</label>
+            <select name="score_savings" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+              <option value="2">2 — Moderate: Saves recurring admin hours</option>
+              <option value="3">3 — High: Eliminates license/carrier fee</option>
+              <option value="1">1 — Low: Negligible savings</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">4. Customer Support / CX (1x weight)</label>
+            <select name="score_cx" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+              <option value="2">2 — Moderate: Improves portal/onboarding flow</option>
+              <option value="3">3 — High: Eliminates recurring support tickets</option>
+              <option value="1">1 — Low: Internal convenience only</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">5. Uptime & Compliance (1x weight)</label>
+            <select name="score_uptime" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+              <option value="2">2 — Moderate: Prevents minor bugs/cleanup</option>
+              <option value="3">3 — High: Prevents outage, security, or 10DLC block</option>
+              <option value="1">1 — Low: Cosmetic / low risk</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Estimated Hours (Optional)</label>
+            <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end">
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">Submit to Queue</button>
+        </div>
+      </form>
+    </section>
+
+    <?php if ($user['role'] === 'admin'): ?>
+    <section id="tab-admin" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <h2 class="text-base font-semibold text-white">WIP Guardrails & Billing</h2>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
+          <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Billing Notification Email</label>
+          <input type="email" id="admin-billing-email" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300 pt-1">
+          <input type="checkbox" id="admin-overdue-lock" class="rounded bg-slate-950 border-slate-700" />
+          Lock new feature work (FreshBooks Overdue Invoice)
+        </label>
+        <button onclick="saveSettings()" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save Guardrail Settings</button>
+      </div>
+
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Google Workspace SSO Access Control</h2>
+          <p class="text-xs text-slate-400">Only active email addresses listed below can sign in via Google SSO.</p>
+        </div>
+
+        <form id="user-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input type="email" name="email" required placeholder="user@team-icsc.com" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          <input type="text" name="name" required placeholder="Full Name" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          <select name="role" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <option value="client">Client (Submit & View)</option>
+            <option value="billing">Billing (Invoices & Deposits)</option>
+            <option value="admin">Admin (Full Control)</option>
+          </select>
+          <button type="submit" class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white px-3 py-2">Grant / Update Access</button>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 uppercase">
+                <th class="py-2 px-2">Name</th>
+                <th class="py-2 px-2">Email</th>
+                <th class="py-2 px-2">Role</th>
+                <th class="py-2 px-2">Status</th>
+                <th class="py-2 px-2 text-right">Toggle</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <?php endif; ?>
+  </main>
+
+  <div id="score-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4">
+      <h3 id="score-modal-title" class="text-base font-semibold text-white">Score Project</h3>
+      <input type="hidden" id="score-id" />
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Revenue & Retention (2x)</label>
+          <select id="sc-rev" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Speed to ROI (2x)</label>
+          <select id="sc-spd" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Hard Cost Savings (1x)</label>
+          <select id="sc-sav" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Customer CX (1x)</label>
+          <select id="sc-cx" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Uptime & Compliance (1x)</label>
+          <select id="sc-upt" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Est. Hours</label>
+          <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeScoreModal()" class="px-3 py-1.5 rounded bg-slate-800 text-xs">Cancel</button>
+        <button onclick="submitScore()" class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save Score & Route</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ROLE = <?= json_encode($user['role']) ?>;
+    let STATE = null;
+
+    function fmtMoney(n) {
+      return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function switchTab(name) {
+      ['queue', 'intake', 'admin'].forEach(t => {
+        const sec = document.getElementById('tab-' + t);
+        const btn = document.getElementById('tab-btn-' + t);
+        if (sec) sec.classList.toggle('hidden', t !== name);
+        if (btn) {
+          btn.classList.toggle('bg-indigo-600', t === name);
+          btn.classList.toggle('text-white', t === name);
+          btn.classList.toggle('bg-slate-900', t !== name);
+          btn.classList.toggle('text-slate-300', t !== name);
+        }
+      });
+    }
+
+    async function loadDashboard() {
+      const res = await fetch('/api.php?action=dashboard');
+      if (res.status === 401) { window.location.reload(); return; }
+      STATE = await res.json();
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      const { settings, unbilled_wip, projects, users } = STATE;
+      const cap = settings.wip_cap_usd;
+      const headroom = cap - unbilled_wip;
+      const capReached = unbilled_wip >= cap;
+
+      document.getElementById('kpi-wip').textContent = fmtMoney(unbilled_wip);
+      document.getElementById('kpi-wip-sub').textContent = capReached ? 'WIP cap reached — new work paused' : 'Within active WIP threshold';
+      document.getElementById('kpi-cap').textContent = fmtMoney(cap);
+      document.getElementById('kpi-headroom').textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
+
+      const activeCount = projects.filter(p => p.status === 'active').length;
+      const backlogCount = projects.filter(p => ['backlog', 'waiting_deposit'].includes(p.status)).length;
+      document.getElementById('kpi-active').textContent = activeCount;
+      document.getElementById('kpi-backlog').textContent = backlogCount;
+
+      const banner = document.getElementById('guardrail-banner');
+      if (settings.overdue_lock) {
+        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-rose-950/70 border-rose-800 text-rose-200';
+        banner.textContent = 'BILLING HOLD: FreshBooks reports an overdue invoice. New feature work is paused until the balance clears.';
+        banner.classList.remove('hidden');
+      } else if (capReached) {
+        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-amber-950/70 border-amber-800 text-amber-200';
+        banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(unbilled_wip)} / ${fmtMoney(cap)}): New tasks will queue in Backlog until current WIP is invoiced.`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      const tbody = document.getElementById('projects-tbody');
+      tbody.innerHTML = projects.map(p => {
+        const badgeColors = {
+          intake: 'bg-sky-950 text-sky-300 border-sky-800',
+          active: 'bg-emerald-950 text-emerald-300 border-emerald-800',
+          backlog: 'bg-slate-800 text-slate-300 border-slate-700',
+          waiting_deposit: 'bg-amber-950 text-amber-300 border-amber-800',
+          completed: 'bg-purple-950 text-purple-300 border-purple-800',
+          billed: 'bg-slate-900 text-slate-500 border-slate-800'
+        };
+        const scoreHtml = p.total_score !== null
+          ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-400' : 'text-amber-400'}">${p.total_score} / 21</span>
+             <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
+          : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
+
+        let actions = '';
+        if (ROLE === 'admin') {
+          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs mr-1">Score</button>`;
+          if (p.status === 'active') {
+            actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs mr-1">+1h</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-xs">Mark Billed</button>`;
+          }
+        } else if (p.deposit_status === 'required' && p.status !== 'active') {
+          actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
+        }
+
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-3.5 px-4">
+              <div class="font-medium text-white"><span class="text-xs font-mono text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <div class="text-xs text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Requested by ${escapeHtml(p.requested_by)}</div>
+            </td>
+            <td class="py-3.5 px-3 text-xs text-slate-300">${escapeHtml(p.entity)}</td>
+            <td class="py-3.5 px-3">
+              <span class="px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${p.status.replace('_', ' ')}</span>
+              ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
+              ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
+            </td>
+            <td class="py-3.5 px-3">${scoreHtml}</td>
+            <td class="py-3.5 px-3 text-xs text-slate-300">${p.logged_hours}h / ${p.est_hours}h</td>
+            <td class="py-3.5 px-3 font-medium text-white">${fmtMoney(p.unbilled_wip)}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
+          </tr>
+        `;
+      }).join('');
+
+      if (ROLE === 'admin') {
+        document.getElementById('admin-wip-cap').value = settings.wip_cap_usd;
+        document.getElementById('admin-billing-email').value = settings.billing_notify_email;
+        document.getElementById('admin-overdue-lock').checked = settings.overdue_lock;
+
+        const uTbody = document.getElementById('users-tbody');
+        uTbody.innerHTML = users.map(u => `
+          <tr>
+            <td class="py-2 px-2 text-white font-medium">${escapeHtml(u.name)}</td>
+            <td class="py-2 px-2 text-slate-300">${escapeHtml(u.email)}</td>
+            <td class="py-2 px-2 uppercase text-[11px] text-indigo-400 font-semibold">${escapeHtml(u.role)}</td>
+            <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-400">Active</span>' : '<span class="text-rose-400">Revoked</span>'}</td>
+            <td class="py-2 px-2 text-right">
+              <button onclick='toggleUser(${JSON.stringify(u)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px]">
+                ${Number(u.active) ? 'Revoke' : 'Enable'}
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    document.getElementById('intake-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      const res = await fetch('/api.php?action=create_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        e.target.reset();
+        switchTab('queue');
+        loadDashboard();
+      } else alert(data.error || 'Error submitting project');
+    });
+
+    function openScoreModal(p) {
+      document.getElementById('score-id').value = p.id;
+      document.getElementById('score-modal-title').textContent = `Score ${p.code}: ${p.title}`;
+      document.getElementById('sc-rev').value = p.score_revenue || 2;
+      document.getElementById('sc-spd').value = p.score_speed || 2;
+      document.getElementById('sc-sav').value = p.score_savings || 2;
+      document.getElementById('sc-cx').value  = p.score_cx || 2;
+      document.getElementById('sc-upt').value = p.score_uptime || 2;
+      document.getElementById('sc-hours').value = p.est_hours || 4;
+      document.getElementById('score-modal').classList.remove('hidden');
+    }
+    function closeScoreModal() { document.getElementById('score-modal').classList.add('hidden'); }
+
+    async function submitScore() {
+      const payload = {
+        id: document.getElementById('score-id').value,
+        score_revenue: document.getElementById('sc-rev').value,
+        score_speed: document.getElementById('sc-spd').value,
+        score_savings: document.getElementById('sc-sav').value,
+        score_cx: document.getElementById('sc-cx').value,
+        score_uptime: document.getElementById('sc-upt').value,
+        est_hours: document.getElementById('sc-hours').value
+      };
+      const res = await fetch('/api.php?action=score_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) { closeScoreModal(); loadDashboard(); }
+      else alert(data.error || 'Failed to score');
+    }
+
+    async function logTime(projectId, hours) {
+      const note = prompt(`Log ${hours}h note:`, 'Sprint development & testing');
+      if (note === null) return;
+      await fetch('/api.php?action=log_time', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: projectId, hours, note })
+      });
+      loadDashboard();
+    }
+
+    async function setStatus(id, status, deposit_status) {
+      await fetch('/api.php?action=update_project_status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status, deposit_status })
+      });
+      loadDashboard();
+    }
+
+    async function approveDeposit(id) {
+      if (!confirm('Confirm 50% upfront deposit authorization to move this project into the active queue?')) return;
+      await setStatus(id, 'active', 'paid');
+    }
+
+    async function saveSettings() {
+      await fetch('/api.php?action=update_settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wip_cap_usd: document.getElementById('admin-wip-cap').value,
+          billing_notify_email: document.getElementById('admin-billing-email').value,
+          overdue_lock: document.getElementById('admin-overdue-lock').checked
+        })
+      });
+      loadDashboard();
+      alert('Guardrail settings saved.');
+    }
+
+    document.getElementById('user-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.active = 1;
+      const res = await fetch('/api.php?action=save_user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) { e.target.reset(); loadDashboard(); }
+      else alert(data.error || 'Error saving user');
+    });
+
+    async function toggleUser(u) {
+      await fetch('/api.php?action=save_user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: u.email, name: u.name, role: u.role, active: Number(u.active) ? 0 : 1 })
+      });
+      loadDashboard();
+    }
+
+    async function logout() {
+      await fetch('/auth_google.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' })
+      });
+      window.location.reload();
+    }
+
+    loadDashboard();
+  </script>
+<?php endif; ?>
+</body>
+</html>

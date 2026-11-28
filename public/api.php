@@ -1,0 +1,295 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+header('Content-Type: application/json');
+
+$action = $_GET['action'] ?? '';
+$method = $_SERVER['REQUEST_METHOD'];
+$db = get_db();
+
+function get_settings_map(PDO $db): array {
+    $rows = $db->query('SELECT key, value FROM settings')->fetchAll();
+    $map = [];
+    foreach ($rows as $r) {
+        $map[$r['key']] = $r['value'];
+    }
+    return $map;
+}
+
+try {
+    if ($action === 'dashboard' && $method === 'GET') {
+        $user = require_auth();
+        $settings = get_settings_map($db);
+
+        $projects = $db->query("
+            SELECT p.*,
+                   COALESCE((SELECT SUM(hours) FROM time_logs t WHERE t.project_id = p.id), 0) AS logged_hours,
+                   COALESCE((SELECT SUM(hours) FROM time_logs t WHERE t.project_id = p.id AND t.billed = 0), 0) AS unbilled_hours
+            FROM projects p
+            ORDER BY
+                CASE p.status
+                    WHEN 'intake' THEN 1
+                    WHEN 'active' THEN 2
+                    WHEN 'waiting_deposit' THEN 3
+                    WHEN 'backlog' THEN 4
+                    WHEN 'completed' THEN 5
+                    WHEN 'billed' THEN 6
+                    ELSE 7
+                END,
+                COALESCE(p.total_score, 0) DESC,
+                p.id DESC
+        ")->fetchAll();
+
+        $unbilledWip = 0.0;
+        foreach ($projects as &$p) {
+            $p['id'] = (int)$p['id'];
+            $p['total_score'] = $p['total_score'] !== null ? (int)$p['total_score'] : null;
+            $p['est_hours'] = (float)$p['est_hours'];
+            $p['hourly_rate'] = (float)$p['hourly_rate'];
+            $p['logged_hours'] = (float)$p['logged_hours'];
+            $p['unbilled_hours'] = (float)$p['unbilled_hours'];
+            $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed'], true)
+                ? 0.0
+                : round($p['unbilled_hours'] * $p['hourly_rate'], 2);
+            $unbilledWip += $p['unbilled_wip'];
+        }
+        unset($p);
+
+        $users = [];
+        if ($user['role'] === 'admin') {
+            $users = $db->query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC')->fetchAll();
+        }
+
+        echo json_encode([
+            'user'         => $user,
+            'settings'     => [
+                'wip_cap_usd'            => (float)($settings['wip_cap_usd'] ?? 2000),
+                'default_rate_usd'       => (float)($settings['default_rate_usd'] ?? 125),
+                'active_score_threshold' => (int)($settings['active_score_threshold'] ?? 15),
+                'overdue_lock'           => ($settings['overdue_lock'] ?? '0') === '1',
+                'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
+            ],
+            'unbilled_wip' => round($unbilledWip, 2),
+            'projects'     => $projects,
+            'users'        => $users,
+        ]);
+        exit;
+    }
+
+    if ($action === 'create_project' && $method === 'POST') {
+        $user = require_auth(['admin', 'client']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+
+        $title = trim($data['title'] ?? '');
+        $entity = trim($data['entity'] ?? 'ICSC');
+        $goal = trim($data['problem_goal'] ?? '');
+        $estHours = max(0, (float)($data['est_hours'] ?? 0));
+
+        if ($title === '' || $goal === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Title and business goal are required']);
+            exit;
+        }
+
+        $settings = get_settings_map($db);
+        $rate = (float)($settings['default_rate_usd'] ?? 125.00);
+        $threshold = (int)($settings['active_score_threshold'] ?? 15);
+
+        $nextId = (int)$db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM projects')->fetchColumn();
+        $code = sprintf('PRJ-%03d', $nextId);
+
+        $rev = isset($data['score_revenue']) && $data['score_revenue'] !== '' ? max(1, min(3, (int)$data['score_revenue'])) : null;
+        $spd = isset($data['score_speed'])   && $data['score_speed'] !== ''   ? max(1, min(3, (int)$data['score_speed']))   : null;
+        $sav = isset($data['score_savings']) && $data['score_savings'] !== '' ? max(1, min(3, (int)$data['score_savings'])) : null;
+        $cx  = isset($data['score_cx'])      && $data['score_cx'] !== ''      ? max(1, min(3, (int)$data['score_cx']))      : null;
+        $upt = isset($data['score_uptime'])  && $data['score_uptime'] !== ''  ? max(1, min(3, (int)$data['score_uptime']))  : null;
+
+        $status = 'intake';
+        $deposit = 'na';
+        if ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
+            $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+            if ($total >= $threshold) {
+                $status = 'active';
+            } else {
+                $status = 'backlog';
+                $deposit = 'required';
+            }
+        }
+
+        $stmt = $db->prepare('
+            INSERT INTO projects (code, title, entity, requested_by, problem_goal, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status)
+            VALUES (:code, :title, :entity, :req, :goal, :status, :rev, :spd, :sav, :cx, :upt, :hours, :rate, :dep)
+        ');
+        $stmt->execute([
+            ':code'   => $code,
+            ':title'  => $title,
+            ':entity' => $entity,
+            ':req'    => $user['name'],
+            ':goal'   => $goal,
+            ':status' => $status,
+            ':rev'    => $rev,
+            ':spd'    => $spd,
+            ':sav'    => $sav,
+            ':cx'     => $cx,
+            ':upt'    => $upt,
+            ':hours'  => $estHours,
+            ':rate'   => $rate,
+            ':dep'    => $deposit,
+        ]);
+
+        echo json_encode(['ok' => true, 'code' => $code]);
+        exit;
+    }
+
+    if ($action === 'score_project' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+
+        $rev = max(1, min(3, (int)($data['score_revenue'] ?? 1)));
+        $spd = max(1, min(3, (int)($data['score_speed'] ?? 1)));
+        $sav = max(1, min(3, (int)($data['score_savings'] ?? 1)));
+        $cx  = max(1, min(3, (int)($data['score_cx'] ?? 1)));
+        $upt = max(1, min(3, (int)($data['score_uptime'] ?? 1)));
+        $estHours = max(0, (float)($data['est_hours'] ?? 0));
+
+        $settings = get_settings_map($db);
+        $threshold = (int)($settings['active_score_threshold'] ?? 15);
+        $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+
+        $status = $data['status'] ?? ($total >= $threshold ? 'active' : 'backlog');
+        $deposit = $data['deposit_status'] ?? ($total >= $threshold ? 'na' : 'required');
+
+        $stmt = $db->prepare('
+            UPDATE projects
+            SET score_revenue = :rev, score_speed = :spd, score_savings = :sav, score_cx = :cx, score_uptime = :upt,
+                est_hours = :hours, status = :status, deposit_status = :dep, updated_at = datetime("now")
+            WHERE id = :id
+        ');
+        $stmt->execute([
+            ':rev'    => $rev,
+            ':spd'    => $spd,
+            ':sav'    => $sav,
+            ':cx'     => $cx,
+            ':upt'    => $upt,
+            ':hours'  => $estHours,
+            ':status' => $status,
+            ':dep'    => $deposit,
+            ':id'     => $id,
+        ]);
+
+        echo json_encode(['ok' => true, 'total_score' => $total]);
+        exit;
+    }
+
+    if ($action === 'log_time' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $projectId = (int)($data['project_id'] ?? 0);
+        $hours = (float)($data['hours'] ?? 0);
+        $note = trim($data['note'] ?? 'Sprint engineering work');
+
+        if ($projectId <= 0 || $hours <= 0) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Valid project and positive hours required']);
+            exit;
+        }
+
+        $stmt = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed) VALUES (:pid, :hrs, :note, 0)');
+        $stmt->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note]);
+
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'update_project_status' && $method === 'POST') {
+        $user = require_auth(['admin', 'client', 'billing']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+
+        if ($user['role'] !== 'admin') {
+            if (($data['deposit_status'] ?? '') === 'paid') {
+                $stmt = $db->prepare('UPDATE projects SET deposit_status = "paid", status = "active", updated_at = datetime("now") WHERE id = :id');
+                $stmt->execute([':id' => $id]);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+            http_response_code(403);
+            echo json_encode(['error' => 'Only admin can change project workflow status']);
+            exit;
+        }
+
+        $status = $data['status'] ?? 'active';
+        $deposit = $data['deposit_status'] ?? 'na';
+        $stmt = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
+        $stmt->execute([':status' => $status, ':dep' => $deposit, ':id' => $id]);
+
+        if ($status === 'billed') {
+            $db->prepare('UPDATE time_logs SET billed = 1 WHERE project_id = :id')->execute([':id' => $id]);
+        }
+
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'update_settings' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $upd = $db->prepare('INSERT INTO settings (key, value) VALUES (:k, :v) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+
+        if (isset($data['wip_cap_usd'])) {
+            $upd->execute([':k' => 'wip_cap_usd', ':v' => number_format((float)$data['wip_cap_usd'], 2, '.', '')]);
+        }
+        if (isset($data['overdue_lock'])) {
+            $upd->execute([':k' => 'overdue_lock', ':v' => $data['overdue_lock'] ? '1' : '0']);
+        }
+        if (isset($data['billing_notify_email'])) {
+            $upd->execute([':k' => 'billing_notify_email', ':v' => trim($data['billing_notify_email'])]);
+        }
+
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'save_user' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $email = strtolower(trim($data['email'] ?? ''));
+        $name = trim($data['name'] ?? '');
+        $role = in_array($data['role'] ?? '', ['admin', 'client', 'billing'], true) ? $data['role'] : 'client';
+        $active = !empty($data['active']) ? 1 : 0;
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Valid email address required']);
+            exit;
+        }
+        if ($name === '') {
+            $name = explode('@', $email)[0];
+        }
+
+        $stmt = $db->prepare('
+            INSERT INTO users (email, name, role, active)
+            VALUES (:email, :name, :role, :active)
+            ON CONFLICT(email) DO UPDATE SET
+                name = excluded.name,
+                role = excluded.role,
+                active = excluded.active
+        ');
+        $stmt->execute([
+            ':email'  => $email,
+            ':name'   => $name,
+            ':role'   => $role,
+            ':active' => $active,
+        ]);
+
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    http_response_code(404);
+    echo json_encode(['error' => 'Unknown endpoint']);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['error' => $e->getMessage()]);
+}

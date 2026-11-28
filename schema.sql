@@ -1,0 +1,78 @@
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO settings (key, value) VALUES
+    ('wip_cap_usd', '2000.00'),
+    ('default_rate_usd', '125.00'),
+    ('active_score_threshold', '15'),
+    ('overdue_lock', '0'),
+    ('billing_notify_email', 'billing@team-icsc.com');
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'client',
+    active INTEGER NOT NULL DEFAULT 1,
+    google_sub TEXT,
+    avatar_url TEXT,
+    last_login_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO users (email, name, role, active) VALUES
+    ('jonathan@kos-designs.com', 'Jonathan Kosakowski', 'admin', 1),
+    ('curtis.davis@team-icsc.com', 'Curtis Davis', 'client', 1),
+    ('kyle.mcnulty@team-icsc.com', 'Kyle McNulty', 'client', 1),
+    ('billing@team-icsc.com', 'ICSC Billing', 'billing', 1);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    entity TEXT NOT NULL DEFAULT 'ICSC',
+    requested_by TEXT NOT NULL DEFAULT 'Curtis Davis',
+    problem_goal TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'intake',
+    score_revenue INTEGER CHECK(score_revenue BETWEEN 1 AND 3),
+    score_speed INTEGER CHECK(score_speed BETWEEN 1 AND 3),
+    score_savings INTEGER CHECK(score_savings BETWEEN 1 AND 3),
+    score_cx INTEGER CHECK(score_cx BETWEEN 1 AND 3),
+    score_uptime INTEGER CHECK(score_uptime BETWEEN 1 AND 3),
+    total_score INTEGER GENERATED ALWAYS AS (
+        CASE WHEN score_revenue IS NULL THEN NULL
+        ELSE (score_revenue * 2) + (score_speed * 2) + score_savings + score_cx + score_uptime END
+    ) STORED,
+    est_hours REAL NOT NULL DEFAULT 0,
+    hourly_rate REAL NOT NULL DEFAULT 125.00,
+    deposit_status TEXT NOT NULL DEFAULT 'na',
+    freshbooks_project_id TEXT,
+    freshbooks_invoice_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS time_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    hours REAL NOT NULL,
+    note TEXT,
+    billed INTEGER NOT NULL DEFAULT 0,
+    freshbooks_time_entry_id TEXT,
+    logged_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO projects (id, code, title, entity, requested_by, problem_goal, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status) VALUES
+    (1, 'PRJ-001', 'WTI-Splynx Overage & Reactivation Bridge', 'ICSC', 'Curtis Davis', 'Automate cellular data cap enforcement, overage invoice generation, and mid-cycle customer reactivation.', 'active', 3, 3, 2, 3, 3, 16.0, 125.00, 'paid'),
+    (2, 'PRJ-002', 'Multi-Domain Workspace & cp02 Mail Migration', 'Both', 'Curtis Davis', 'Consolidate legacy domains off cp02 into team-icsc.com Workspace and prevent mail delivery disruptions.', 'active', 2, 3, 3, 2, 3, 12.0, 125.00, 'required'),
+    (3, 'PRJ-003', 'Custom Client Portal CSS Theme Refresh', 'Three Lanterns', 'Kyle McNulty', 'Update portal header colors and fonts to match updated marketing deck.', 'backlog', 1, 1, 1, 2, 1, 6.0, 125.00, 'required');
+
+INSERT OR IGNORE INTO time_logs (id, project_id, hours, note, billed) VALUES
+    (1, 1, 6.5, 'API usage polling & Splynx webhook handler', 0),
+    (2, 1, 3.0, 'Overage billing line-item sync testing', 0),
+    (3, 2, 4.0, 'GAM/GYB mailbox export & DNS MX cutover prep', 0);
