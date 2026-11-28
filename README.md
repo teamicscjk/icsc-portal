@@ -1,18 +1,42 @@
 # ICSC / Three Lanterns — Project ROI & WIP Portal
 
-A lightweight, database-driven client portal and project intake/scoring tracker built with PHP 8+, SQLite (WAL mode), Google Workspace SSO, and Python FreshBooks sync.
+A lightweight, database-driven client portal and project intake/scoring tracker built with **PHP 8+**, **SQLite (WAL mode)**, **Google Workspace SSO**, and **Python FreshBooks sync**.
+
+## Screenshots
+
+### Dashboard & WIP Guardrails (Dark & Light Mode)
+![Dashboard Dark Mode](docs/screenshots/01-dashboard-dark.png)
+![Dashboard Light Mode](docs/screenshots/04-dashboard-light.png)
+
+### Client Project Intake & 1–3 ROI Scoring
+![Submit Request Form](docs/screenshots/03-submit-request-form.png)
+
+### Admin & Google Workspace SSO Access Control
+![Admin & Access Control](docs/screenshots/02-admin-access-control.png)
+
+---
 
 ## Scoring Model (1–3 Scale, 21 Points Max)
-- Revenue & Retention (2x)
-- Speed to ROI (2x)
-- Hard Cost Savings (1x)
-- Customer Experience (1x)
-- Uptime & Compliance (1x)
+- **Revenue & Retention (2x):** 1 = None, 2 = Indirect, 3 = Direct MRR / stops active churn
+- **Speed to ROI (2x):** 1 = 3+ months, 2 = 30–90 days, 3 = Immediate (<= 30 days)
+- **Hard Cost Savings (1x):** 1 = Negligible, 2 = Saves admin hours, 3 = Eliminates license/carrier fee
+- **Customer Experience (1x):** 1 = Internal only, 2 = Portal polish, 3 = Eliminates recurring support tickets
+- **Uptime & Compliance (1x):** 1 = Low risk, 2 = Minor bug fix, 3 = Prevents outage, security, or 10DLC block
 
-- 15–21 pts: High-Impact -> Enters Active Queue (subject to WIP Cap & Overdue Lock)
-- 7–14 pts: Backlog -> Parked until high-ROI items ship, or unlocked immediately with a 50% upfront deposit.
+- **15–21 pts**: High-Impact -> Enters Active Queue (subject to WIP Cap & Overdue Lock)
+- **7–14 pts**: Backlog -> Parked until high-ROI items ship, or unlocked immediately with a 50% upfront deposit.
 
-## Quick Local Setup
-1. cp .env.example .env
-2. sqlite3 data/portal.sqlite < schema.sql
-3. php -S 127.0.0.1:8080 -t public
+---
+
+## Quick Local Setup (macOS / Linux)
+1. `cp .env.example .env`
+2. `sqlite3 data/portal.sqlite < schema.sql`
+3. `php -S 127.0.0.1:8080 -t public`
+
+## cPanel Deployment
+1. Clone repository to `/home/<cpanel_user>/roi-portal` (outside `public_html`).
+2. Copy `.env.example` to `.env` and fill in `GOOGLE_CLIENT_ID` and FreshBooks credentials.
+3. Run `sqlite3 data/portal.sqlite < schema.sql && chmod 750 data && chmod 660 data/portal.sqlite`.
+4. Symlink your subdomain document root to `/home/<cpanel_user>/roi-portal/public`.
+5. Add cron job:
+   `*/15 * * * * /usr/bin/python3 /home/<cpanel_user>/roi-portal/scripts/freshbooks_sync.py >> /home/<cpanel_user>/roi-portal/data/sync.log 2>&1`
