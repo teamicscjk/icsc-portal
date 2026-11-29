@@ -192,13 +192,15 @@ try {
             ':sav'    => $sav,
             ':cx'     => $cx,
             ':upt'    => $upt,
+            ':scope'  => $scope,
             ':hours'  => $estHours,
+            ':rate'   => $hourlyRate,
             ':status' => $status,
             ':dep'    => $deposit,
             ':id'     => $id,
         ]);
 
-        echo json_encode(['ok' => true, 'total_score' => $total]);
+        echo json_encode(['ok' => true, 'total_score' => $total, 'status' => $status]);
         exit;
     }
 
