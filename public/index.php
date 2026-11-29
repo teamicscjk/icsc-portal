@@ -757,10 +757,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       if (ROLE === 'admin') {
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
+          if (p.status !== 'non_billable' && p.status !== 'billed') {
+            actions += `<button onclick="setStatus(${Number(p.id)}, 'non_billable', 'na')" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">No-Charge</button>`;
+          }
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
             actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1">Mark Billed</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs" title="Dismiss as Non-Billable">No-Charge</button>`;
           }
         } else if (p.deposit_status === 'required' && p.status !== 'active') {
           actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
