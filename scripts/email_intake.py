@@ -1,4 +1,5 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3.12
+from __future__ import annotations
 """
 Email-to-Task Intake for roi-portal.
 Supports two modes:
@@ -79,8 +80,7 @@ def extract_plain_body(msg: email.message.Message) -> str:
         if stripped in ("--", "-- "):
             break
         lines.append(line)
-    cleaned = "
-".join(lines).strip()
+    cleaned = "\n".join(lines).strip()
     return cleaned if cleaned else "(Submitted via email — see original thread)"
 
 
@@ -184,7 +184,7 @@ def run_imap(env: dict) -> None:
             _, msg_data = mail.fetch(num, "(RFC822)")
             if msg_data and msg_data[0] and isinstance(msg_data[0], tuple):
                 ingest_message(msg_data[0][1])
-                mail.store(num, "+FLAGS", "\Seen")
+                mail.store(num, "+FLAGS", r"\Seen")
 
     mail.logout()
 

@@ -1,4 +1,5 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3.12
+from __future__ import annotations
 """
 Cron-scheduled FreshBooks API v2 sync & automatic OAuth token rotation for roi-portal.
 - Refreshes access_token automatically if FreshBooks returns HTTP 401 and persists new tokens to .env.
@@ -48,9 +49,7 @@ def update_env_values(path: Path, updates: dict[str, str]) -> None:
     for k, v in updates.items():
         if k not in seen:
             new_lines.append(f"{k}={v}")
-    path.write_text("
-".join(new_lines) + "
-", encoding="utf-8")
+    path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
 
 def refresh_fb_token(env: dict) -> str:
@@ -92,7 +91,6 @@ def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = 
     token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
     headers = {
         "Authorization": f"Bearer {token}",
-        "Api-Version": "alpha",
         "Content-Type": "application/json",
     }
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -136,6 +134,8 @@ def main() -> None:
                 ("1" if has_overdue else "0",),
             )
             print(f"[{datetime.now().isoformat()}] Overdue check complete: overdue_lock={int(has_overdue)}")
+        except urllib.error.HTTPError as exc:
+            print(f"[{datetime.now().isoformat()}] Invoice check failed ({exc.code}): {exc.read().decode()}")
         except Exception as exc:
             print(f"[{datetime.now().isoformat()}] Invoice check failed: {exc}")
 
@@ -163,10 +163,12 @@ def main() -> None:
             }
             try:
                 res = fb_request(te_url, env, method="POST", payload=payload)
-                entry_id = str(res.get("response", {}).get("result", {}).get("time_entry", {}).get("id", ""))
+                entry_id = str((res.get("time_entry") or res.get("response", {}).get("result", {}).get("time_entry") or {}).get("id", ""))
                 if entry_id:
                     cur.execute("UPDATE time_logs SET freshbooks_time_entry_id = ? WHERE id = ?", (entry_id, r["id"]))
                     print(f"[{datetime.now().isoformat()}] Synced time_log #{r['id']} -> FB entry {entry_id}")
+            except urllib.error.HTTPError as exc:
+                print(f"[{datetime.now().isoformat()}] Failed syncing time_log #{r['id']} ({exc.code}): {exc.read().decode()}")
             except Exception as exc:
                 print(f"[{datetime.now().isoformat()}] Failed syncing time_log #{r['id']}: {exc}")
 
