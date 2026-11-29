@@ -235,7 +235,15 @@ def main() -> None:
         te_url = f"https://api.freshbooks.com/timetracking/business/{business_id}/time_entries"
         for r in rows:
             duration_sec = int(round(float(r["hours"]) * 3600))
-            started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            raw_logged = str(r["logged_at"] or "").strip()
+            try:
+                dt_obj = datetime.fromisoformat(raw_logged.replace(" ", "T"))
+                if dt_obj.tzinfo is None:
+                    dt_obj = dt_obj.replace(tzinfo=timezone.utc)
+                started_at = dt_obj.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            except Exception:
+                started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
             te_obj = {
                 "is_logged": True,
                 "duration": duration_sec,
@@ -247,6 +255,7 @@ def main() -> None:
             if r["fb_project_id"]:
                 te_obj["project_id"] = int(r["fb_project_id"])
             payload = {"time_entry": te_obj}
+
             try:
                 res = fb_request(te_url, env, method="POST", payload=payload)
                 entry_id = str((res.get("time_entry") or res.get("response", {}).get("result", {}).get("time_entry") or {}).get("id", ""))
