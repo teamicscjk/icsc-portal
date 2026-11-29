@@ -92,6 +92,7 @@ try {
         $title = trim($data['title'] ?? '');
         $entity = trim($data['entity'] ?? 'ICSC');
         $goal = trim($data['problem_goal'] ?? '');
+        $scope = trim($data['scope_details'] ?? '');
         $estHours = max(0, (float)($data['est_hours'] ?? 0));
 
         if ($title === '' || $goal === '') {
@@ -115,7 +116,10 @@ try {
 
         $status = 'intake';
         $deposit = 'na';
-        if ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
+        $reqApproval = !empty($data['require_client_approval']);
+        if ($reqApproval) {
+            $status = 'pending_approval';
+        } elseif ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
             $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
             if ($total >= $threshold) {
                 $status = 'active';
@@ -126,8 +130,8 @@ try {
         }
 
         $stmt = $db->prepare('
-            INSERT INTO projects (code, title, entity, requested_by, problem_goal, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status)
-            VALUES (:code, :title, :entity, :req, :goal, :status, :rev, :spd, :sav, :cx, :upt, :hours, :rate, :dep)
+            INSERT INTO projects (code, title, entity, requested_by, problem_goal, scope_details, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status)
+            VALUES (:code, :title, :entity, :req, :goal, :scope, :status, :rev, :spd, :sav, :cx, :upt, :hours, :rate, :dep)
         ');
         $stmt->execute([
             ':code'   => $code,
@@ -135,15 +139,15 @@ try {
             ':entity' => $entity,
             ':req'    => $user['name'],
             ':goal'   => $goal,
+            ':scope'  => $scope,
             ':status' => $status,
             ':rev'    => $rev,
             ':spd'    => $spd,
             ':sav'    => $sav,
             ':cx'     => $cx,
             ':upt'    => $upt,
+            ':scope'  => $scope,
             ':hours'  => $estHours,
-            ':rate'   => $hourlyRate,
-            ':rate'   => $hourlyRate,
             ':rate'   => $rate,
             ':dep'    => $deposit,
         ]);
@@ -162,6 +166,7 @@ try {
         $sav = max(1, min(3, (int)($data['score_savings'] ?? 1)));
         $cx  = max(1, min(3, (int)($data['score_cx'] ?? 1)));
         $upt = max(1, min(3, (int)($data['score_uptime'] ?? 1)));
+        $scope = trim($data['scope_details'] ?? '');
         $estHours = max(0, (float)($data['est_hours'] ?? 0));
 
         $settings = get_settings_map($db);
@@ -178,7 +183,7 @@ try {
         $stmt = $db->prepare('
             UPDATE projects
             SET score_revenue = :rev, score_speed = :spd, score_savings = :sav, score_cx = :cx, score_uptime = :upt,
-                est_hours = :hours, hourly_rate = :rate, status = :status, deposit_status = :dep, updated_at = datetime("now")
+                scope_details = :scope, est_hours = :hours, hourly_rate = :rate, status = :status, deposit_status = :dep, updated_at = datetime("now")
             WHERE id = :id
         ');
         $stmt->execute([
@@ -188,7 +193,6 @@ try {
             ':cx'     => $cx,
             ':upt'    => $upt,
             ':hours'  => $estHours,
-            ':rate'   => $hourlyRate,
             ':status' => $status,
             ':dep'    => $deposit,
             ':id'     => $id,
@@ -269,6 +273,39 @@ try {
             exit;
         }
         echo json_encode(['ok' => true, 'output' => implode(' ', $output)]);
+        exit;
+    }
+
+    if ($action === 'approve_project' && $method === 'POST') {
+        require_auth(['admin', 'client']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+
+        $stmt = $db->prepare('SELECT * FROM projects WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        $proj = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$proj) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Project not found']);
+            exit;
+        }
+
+        $settings = get_settings_map($db);
+        $threshold = (int)($settings['active_score_threshold'] ?? 15);
+        $rev = (int)($proj['score_revenue'] ?? 1);
+        $spd = (int)($proj['score_speed'] ?? 1);
+        $sav = (int)($proj['score_savings'] ?? 1);
+        $cx  = (int)($proj['score_cx'] ?? 1);
+        $upt = (int)($proj['score_uptime'] ?? 1);
+        $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+
+        $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
+        $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+
+        $upd = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
+        $upd->execute([':status' => $newStatus, ':dep' => $newDeposit, ':id' => $id]);
+
+        echo json_encode(['ok' => true, 'status' => $newStatus, 'deposit_status' => $newDeposit]);
         exit;
     }
 

@@ -12,6 +12,38 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ICSC / Three Lanterns — Project ROI & WIP Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PROJECT SCOPE MODAL -->
+  <div id="scope-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeScopeModal()">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <div class="text-xs font-mono text-indigo-600 dark:text-indigo-400" id="scope-modal-code">PRJ-000</div>
+          <h3 id="scope-modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Project Scope</h3>
+          <p id="scope-modal-meta" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="closeScopeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1">&times;</button>
+      </div>
+
+      <div>
+        <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1">Business Goal</div>
+        <div id="scope-modal-goal" class="text-sm text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3 whitespace-pre-line"></div>
+      </div>
+
+      <div>
+        <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1">Scope &amp; Deliverables</div>
+        <div id="scope-modal-body" class="text-sm text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 min-h-[96px] whitespace-pre-line"></div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div id="scope-modal-est" class="text-xs text-slate-500 dark:text-slate-400"></div>
+        <div class="flex items-center gap-2">
+          <button id="scope-modal-edit-btn" class="hidden px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Edit Scope &amp; Score</button>
+          <button onclick="closeScopeModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- INVOICE DETAIL MODAL -->
   <div id="invoice-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeInvoiceModal()">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
@@ -56,6 +88,39 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </div>
 
   <script>
+    function openScopeModal(projectId) {
+      const p = (STATE?.projects || []).find(item => Number(item.id) === Number(projectId));
+      if (!p) return;
+      document.getElementById('scope-modal-code').textContent = `${p.code} • ${p.entity}`;
+      document.getElementById('scope-modal-title').textContent = p.title;
+      document.getElementById('scope-modal-meta').textContent = `Requested by ${p.requested_by} • Status: ${p.status.replace('_', ' ')}`;
+      document.getElementById('scope-modal-goal').textContent = p.problem_goal || '—';
+      const bodyEl = document.getElementById('scope-modal-body');
+      if (p.scope_details && p.scope_details.trim()) {
+        bodyEl.textContent = p.scope_details.trim();
+        bodyEl.classList.remove('italic', 'text-slate-400');
+      } else {
+        bodyEl.textContent = 'No detailed scope or deliverables documented yet.';
+        bodyEl.classList.add('italic', 'text-slate-400');
+      }
+      const rate = Number(p.hourly_rate || STATE?.settings?.default_rate_usd || 125);
+      const estTotal = Number(p.est_hours || 0) * rate;
+      document.getElementById('scope-modal-est').textContent = `Logged: ${p.logged_hours}h / Est: ${p.est_hours}h @ ${fmtMoney(rate)}/hr (${fmtMoney(estTotal)} est.)`;
+
+      const editBtn = document.getElementById('scope-modal-edit-btn');
+      if (ROLE === 'admin') {
+        editBtn.classList.remove('hidden');
+        editBtn.onclick = () => { closeScopeModal(); openScoreModal(p); };
+      } else {
+        editBtn.classList.add('hidden');
+      }
+      document.getElementById('scope-modal').classList.remove('hidden');
+    }
+
+    function closeScopeModal() {
+      document.getElementById('scope-modal').classList.add('hidden');
+    }
+
     function openInvoiceModal(invOrId) {
       const inv = typeof invOrId === 'object' ? invOrId : (STATE?.invoices || []).find(i => Number(i.id) === Number(invOrId));
       if (!inv) return;
@@ -374,7 +439,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
         <div>
           <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Business Goal / Problem Solved *</label>
-          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
+          <textarea name="problem_goal" rows="2" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Project Scope &amp; Deliverables</label>
+          <textarea name="scope_details" rows="4" placeholder="List specific deliverables, systems touched, acceptance criteria, and any out-of-scope boundaries..." class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -526,6 +596,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Hourly Rate (USD)</label>
           <input type="number" step="5" id="sc-rate" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Project Scope &amp; Deliverables</label>
+        <textarea id="sc-scope" rows="4" placeholder="Define deliverables, acceptance criteria, and exclusions..." class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-xs text-slate-900 dark:text-white"></textarea>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeScoreModal()" class="px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">Cancel</button>
@@ -683,9 +757,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
-              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <button type="button" onclick="openScopeModal(${Number(p.id)})" class="text-left font-medium text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+                <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}
+              </button>
               <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Requested by ${escapeHtml(p.requested_by)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                <span>Requested by ${escapeHtml(p.requested_by)}</span>
+                <button type="button" onclick="openScopeModal(${Number(p.id)})" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">${p.scope_details && p.scope_details.trim() ? 'View Scope' : '+ Scope'}</button>
+              </div>
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
@@ -754,6 +833,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('sc-cx').value  = p.score_cx || 2;
       document.getElementById('sc-upt').value = p.score_uptime || 2;
       document.getElementById('sc-hours').value = p.est_hours || 4;
+      document.getElementById('sc-scope').value = p.scope_details || '';
       document.getElementById('sc-rate').value = p.hourly_rate || STATE?.settings?.default_rate_usd || 125;
       document.getElementById('score-modal').classList.remove('hidden');
     }
@@ -768,6 +848,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         score_cx: document.getElementById('sc-cx').value,
         score_uptime: document.getElementById('sc-upt').value,
         est_hours: document.getElementById('sc-hours').value,
+        scope_details: document.getElementById('sc-scope').value,
         hourly_rate: document.getElementById('sc-rate').value,
         hourly_rate: document.getElementById('sc-rate').value
       };
