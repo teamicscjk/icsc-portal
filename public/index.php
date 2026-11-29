@@ -191,6 +191,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
+      <div class="flex items-center justify-between px-1">
+        <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+          <input type="checkbox" id="toggle-show-archived" onchange="loadDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+          <span>Show Closed / Archived (<span id="archived-count">0</span>)</span>
+        </label>
+      </div>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
         <table class="w-full text-left border-collapse text-sm">
           <thead>
@@ -413,6 +420,18 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    async function revertBillable(id, code) {
+      if (!confirm(`Revert ${code} back to a billable project and sync with FreshBooks?`)) return;
+      const res = await fetch('/api.php?action=revert_billable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else alert(data.error || 'Failed to revert project');
+    }
+
     function switchTab(name) {
       ['queue', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
@@ -465,7 +484,18 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
 
       const tbody = document.getElementById('projects-tbody');
-      tbody.innerHTML = projects.map(p => {
+      const archivedProjects = projects.filter(p => p.status === 'billed' || p.status === 'non_billable');
+      const archCountEl = document.getElementById('archived-count');
+      if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
+      const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
+      const filterSumEl = document.getElementById('queue-filter-summary');
+      if (filterSumEl) {
+        filterSumEl.textContent = showArchived
+          ? `Showing all ${projects.length} projects`
+          : `Showing open projects (${archivedProjects.length} closed / archived hidden)`;
+      }
+      const visibleProjects = showArchived ? projects : projects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      tbody.innerHTML = visibleProjects.map(p => {
         const badgeColors = {
           intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
           active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
@@ -480,16 +510,20 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
 
         let actions = '';
-        if (p.status === 'completed' && ROLE === 'admin') {
-          actions += `<button onclick="setStatus(${Number(p.id)}, 'billed', '${escapeHtml(p.deposit_status)}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
-          actions += `<button onclick="setStatus(${Number(p.id)}, 'active', '${escapeHtml(p.deposit_status)}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
-        }
-      if (ROLE === 'admin') {
+        if (ROLE === 'admin') {
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          } else if (p.status === 'completed') {
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
+          }
+          if (p.status === 'non_billable') {
+            actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
+          } else if (p.status !== 'billed') {
+            actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
           }
         } else if (p.deposit_status === 'required' && p.status !== 'active') {
           actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
@@ -504,16 +538,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
-              <span class="px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}" style="white-space: nowrap;">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
+              <span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
               ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
-              ${p.deposit_status === 'required' ? '<div class="flex items-center justify-between px-1 mb-3">
-      <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
-      <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-        <input type="checkbox" id="toggle-show-archived" onchange="filterProjectRows()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
-        <span>Show Closed / Archived (<span id="archived-count">0</span>)</span>
-      </label>
-    </div>
-    <div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
+              ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
             <td class="py-3.5 px-3">${scoreHtml}</td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${p.logged_hours}h / ${p.est_hours}h</td>
@@ -674,50 +701,5 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     loadDashboard();
   </script>
 <?php endif; ?>
-  <script>
-    async function revertBillable(id, code) {
-      if (!confirm(`Revert ${code} back to a billable project and sync with FreshBooks?`)) return;
-      const res = await fetch('/api.php?action=revert_billable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const data = await res.json();
-      if (data.ok) loadDashboard();
-      else alert(data.error || 'Failed to revert project');
-    }
-
-    function filterProjectRows() {
-      const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
-      const sumEl = document.getElementById('queue-filter-summary');
-      const countEl = document.getElementById('archived-count');
-      const rows = Array.from(document.querySelectorAll('table tbody tr')).filter(tr => /PRJ-\d+/i.test(tr.textContent || ''));
-      let archivedCount = 0;
-
-      rows.forEach(tr => {
-        const badgeText = (tr.querySelector('span[style*="nowrap"], span.rounded-full')?.textContent || '').trim().toLowerCase();
-        const isClosed = badgeText === 'billed' || badgeText.includes('non');
-        if (isClosed) archivedCount++;
-        tr.style.display = (isClosed && !showArchived) ? 'none' : '';
-      });
-
-      if (countEl) countEl.textContent = String(archivedCount);
-      if (sumEl) {
-        sumEl.textContent = showArchived
-          ? `Showing all ${rows.length} projects`
-          : `Showing open projects (${archivedCount} closed / archived hidden)`;
-      }
-    }
-
-    const _origLoadDashboard = typeof loadDashboard === 'function' ? loadDashboard : null;
-    if (_origLoadDashboard) {
-      loadDashboard = async function(...args) {
-        const out = await _origLoadDashboard.apply(this, args);
-        filterProjectRows();
-        return out;
-      };
-    }
-    document.addEventListener('DOMContentLoaded', () => setTimeout(filterProjectRows, 150));
-  </script>
 </body>
 </html>
