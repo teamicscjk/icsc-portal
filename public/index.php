@@ -757,8 +757,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       if (ROLE === 'admin') {
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
-          if (p.status !== 'non_billable' && p.status !== 'billed') {
-            actions += `<button onclick="setStatus(${Number(p.id)}, 'non_billable', 'na')" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">No-Charge</button>`;
+          if (p.status === 'non_billable') {
+            actions += `<button onclick="revertBillable(${Number(p.id)}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
+          } else if (p.status !== 'billed') {
+            actions += `<button onclick="setStatus(${Number(p.id)}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
           }
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
@@ -894,6 +896,18 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         body: JSON.stringify({ id, status, deposit_status })
       });
       loadDashboard();
+    }
+
+    async function revertBillable(id, code) {
+      if (!confirm(`Revert ${code} back to a billable project and sync with FreshBooks?`)) return;
+      const res = await fetch('/api.php?action=revert_billable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else alert(data.error || 'Failed to revert project');
     }
 
     async function approveProject(id, code) {

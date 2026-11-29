@@ -317,6 +317,42 @@ try {
         exit;
     }
 
+    if ($action === 'revert_billable' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+
+        $stmt = $db->prepare('SELECT * FROM projects WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        $proj = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$proj) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Project not found']);
+            exit;
+        }
+
+        $settings = get_settings_map($db);
+        $threshold = (int)($settings['active_score_threshold'] ?? 15);
+        $rev = (int)($proj['score_revenue'] ?? 1);
+        $spd = (int)($proj['score_speed'] ?? 1);
+        $sav = (int)($proj['score_savings'] ?? 1);
+        $cx  = (int)($proj['score_cx'] ?? 1);
+        $upt = (int)($proj['score_uptime'] ?? 1);
+        $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+
+        $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
+        $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+
+        $upd = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
+        $upd->execute([':status' => $newStatus, ':dep' => $newDeposit, ':id' => $id]);
+
+        $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+        @exec($bgCmd);
+
+        echo json_encode(['ok' => true, 'status' => $newStatus, 'deposit_status' => $newDeposit]);
+        exit;
+    }
+
     if ($action === 'update_settings' && $method === 'POST') {
         require_auth(['admin']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
