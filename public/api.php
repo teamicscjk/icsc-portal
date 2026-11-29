@@ -164,10 +164,10 @@ try {
         $estHours = max(0, (float)($data['est_hours'] ?? 0));
 
         $settings = get_settings_map($db);
-        $hourlyRate = (isset($data['hourly_rate']) && is_numeric($data['hourly_rate'])) ? max(0, (float)$data['hourly_rate']) : (float)($settings['default_rate_usd'] ?? 125.00);
-        $hourlyRate = isset($data['hourly_rate']) && $data['hourly_rate'] !== ''
-            ? max(0, (float)$data['hourly_rate'])
-            : (float)($settings['default_rate_usd'] ?? 125.00);
+        $defaultRate = (float)($settings['default_rate_usd'] ?? 125.00);
+        $rawRate = $data['hourly_rate'] ?? '';
+        $hourlyRate = ($rawRate !== '' && is_numeric($rawRate)) ? max(0, (float)$rawRate) : $defaultRate;
+
         $threshold = (int)($settings['active_score_threshold'] ?? 15);
         $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
 
@@ -187,6 +187,7 @@ try {
             ':cx'     => $cx,
             ':upt'    => $upt,
             ':hours'  => $estHours,
+            ':rate'   => $hourlyRate,
             ':status' => $status,
             ':dep'    => $deposit,
             ':id'     => $id,
