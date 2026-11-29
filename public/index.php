@@ -181,6 +181,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <!-- NAVIGATION TABS -->
     <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
+      <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
@@ -188,6 +189,33 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Admin & Access Control</button>
       <?php endif; ?>
     </div>
+
+    <!-- TAB: INVOICES -->
+    <section id="tab-invoices" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Synced automatically every 15 minutes from FreshBooks.</p>
+          </div>
+          <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+        </div>
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50">
+              <th class="py-3 px-4">Invoice #</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3">Issue Date</th>
+              <th class="py-3 px-3">Due Date</th>
+              <th class="py-3 px-3">Total</th>
+              <th class="py-3 px-3">Balance Due</th>
+              <th class="py-3 px-4 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="invoices-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
 
     <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
@@ -436,7 +464,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function renderDashboard() {
-      const { settings, unbilled_wip, projects, users } = STATE;
+      const { settings, unbilled_wip, projects, invoices = [], users } = STATE;
       const cap = settings.wip_cap_usd;
       const headroom = cap - unbilled_wip;
       const capReached = unbilled_wip >= cap;
@@ -480,7 +508,44 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
 
         let actions = '';
-        if (ROLE === 'admin') {
+        const openInvoices = invoices.filter(i => ['overdue', 'sent', 'partial'].includes(i.status));
+      const totalDue = openInvoices.reduce((acc, i) => acc + Number(i.outstanding || 0), 0);
+      const badgeEl = document.getElementById('invoices-tab-badge');
+      if (badgeEl) {
+        badgeEl.textContent = openInvoices.length;
+        badgeEl.className = openInvoices.some(i => i.status === 'overdue')
+          ? 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-600 text-white'
+          : 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+      }
+      const sumEl = document.getElementById('invoices-summary');
+      if (sumEl) {
+        sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)`;
+      }
+      const invTbody = document.getElementById('invoices-tbody');
+      if (invTbody) {
+        const invColors = {
+          overdue: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+          sent: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+          partial: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+          draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+          paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+        };
+        invTbody.innerHTML = invoices.length ? invoices.map(inv => `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+            <td class="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-white">#${escapeHtml(inv.invoice_number)}</td>
+            <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] uppercase border ${invColors[inv.status] || invColors.draft}">${escapeHtml(inv.status)}</span></td>
+            <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
+            <td class="py-3 px-3 text-xs ${inv.status === 'overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-600 dark:text-slate-400'}">${escapeHtml(inv.due_date || '—')}</td>
+            <td class="py-3 px-3 text-slate-700 dark:text-slate-300">${fmtMoney(inv.amount)}</td>
+            <td class="py-3 px-3 font-semibold ${Number(inv.outstanding) > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}">${fmtMoney(inv.outstanding)}</td>
+            <td class="py-3 px-4 text-right">
+              ${inv.payment_url ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">View / Pay</a>` : '<span class="text-xs text-slate-400">FreshBooks</span>'}
+            </td>
+          </tr>
+        `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-500">No invoices synced yet.</td></tr>';
+      }
+
+      if (ROLE === 'admin') {
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;

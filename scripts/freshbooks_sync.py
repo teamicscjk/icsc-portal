@@ -129,11 +129,33 @@ def main() -> None:
             inv_data = fb_request(inv_url, env)
             invoices = inv_data.get("response", {}).get("result", {}).get("invoices", [])
             has_overdue = any(inv.get("v3_status") == "overdue" for inv in invoices)
+            for inv in invoices:
+                fb_id = str(inv.get("id", ""))
+                inv_num = str(inv.get("invoice_number") or fb_id)
+                status = str(inv.get("v3_status") or inv.get("display_status") or "draft")
+                create_date = str(inv.get("create_date") or "")
+                due_date = str(inv.get("due_date") or "")
+                amount = float((inv.get("amount") or {}).get("amount") or 0.0)
+                outstanding = float((inv.get("outstanding") or {}).get("amount") or 0.0)
+                pay_url = str(inv.get("direct_links", {}).get("share_link") or "")
+                cur.execute("""
+                    INSERT INTO invoices (fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(fb_invoice_id) DO UPDATE SET
+                        invoice_number = excluded.invoice_number,
+                        status = excluded.status,
+                        create_date = excluded.create_date,
+                        due_date = excluded.due_date,
+                        amount = excluded.amount,
+                        outstanding = excluded.outstanding,
+                        payment_url = CASE WHEN excluded.payment_url != '' THEN excluded.payment_url ELSE invoices.payment_url END,
+                        updated_at = CURRENT_TIMESTAMP
+                """, (fb_id, inv_num, status, create_date, due_date, amount, outstanding, pay_url))
             cur.execute(
                 "INSERT INTO settings (key, value) VALUES ('overdue_lock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 ("1" if has_overdue else "0",),
             )
-            print(f"[{datetime.now().isoformat()}] Overdue check complete: overdue_lock={int(has_overdue)}")
+            print(f"[{datetime.now().isoformat()}] Synced {len(invoices)} invoices; overdue_lock={int(has_overdue)}")
         except urllib.error.HTTPError as exc:
             print(f"[{datetime.now().isoformat()}] Invoice check failed ({exc.code}): {exc.read().decode()}")
         except Exception as exc:

@@ -99,3 +99,16 @@ BEGIN
                     + COALESCE(NEW.score_uptime, 0)
     WHERE id = NEW.id;
 END;
+
+CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fb_invoice_id TEXT NOT NULL UNIQUE,
+    invoice_number TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    create_date TEXT,
+    due_date TEXT,
+    amount REAL NOT NULL DEFAULT 0.0,
+    outstanding REAL NOT NULL DEFAULT 0.0,
+    payment_url TEXT DEFAULT '',
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);

@@ -60,6 +60,13 @@ try {
             $users = $db->query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC')->fetchAll();
         }
 
+        $invoices = [];
+        try {
+            $invoices = $db->query("SELECT id, fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, updated_at FROM invoices ORDER BY CASE status WHEN 'overdue' THEN 1 WHEN 'sent' THEN 2 WHEN 'partial' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END, create_date DESC, id DESC")->fetchAll();
+        } catch (Throwable $e) {
+            $invoices = [];
+        }
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
@@ -71,6 +78,7 @@ try {
             ],
             'unbilled_wip' => round($unbilledWip, 2),
             'projects'     => $projects,
+            'invoices'     => $invoices,
             'users'        => $users,
         ]);
         exit;
