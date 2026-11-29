@@ -433,10 +433,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
           <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
-        <div>
-          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Default Hourly Rate (USD)</label>
-          <input type="number" step="5" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
-        </div>
+
         <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Default Hourly Rate (USD)</label>
           <input type="number" step="5" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
