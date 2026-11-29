@@ -30,12 +30,14 @@ A lightweight, database-driven client portal and project intake/scoring tracker 
 
 - **15–21 pts**: High-Impact -> Enters Active Queue (subject to WIP Cap & Overdue Lock)
 - **7–14 pts**: Backlog -> Parked until high-ROI items ship, or unlocked immediately with a 50% upfront deposit.
+- **Break / Fix**: Urgent fixes, outages, or broken workflows -> Bypass ROI scoring and enter the Active Queue directly (prioritized ahead of standard feature backlog items).
 
 ---
 
 ## Email-to-Task Intake
 Authorized users in the `users` table can submit tasks directly via email:
-- **Subject Tags:** Include `[TASK]` (or apply your configured Gmail label) plus optional `[ICSC]`, `[3L]`, `[Both]`, and `[4h]` hour estimates.
+- **Subject Tags:** Include `[TASK]` (standard ROI project) or `[BREAKFIX]` / `[FIX]` / `[BUG]` (fast-tracked Break / Fix), plus optional `[ICSC]`, `[3L]`, `[Both]`, and `[4h]` hour estimates.
+- **Structured Body Fields:** Optionally include `Type: Break / Fix`, `Entity: ICSC`, `Estimated Hours: 2`, `Problem / Goal:`, and `Scope & Deliverables:`.
 - **cPanel Forwarder Pipe:** Pipe `tasks@yourdomain.com` to `roi-portal/scripts/email_intake.py --pipe`.
 - **Gmail IMAP Cron:** Poll your Workspace inbox via `scripts/email_intake.py --imap`.
 

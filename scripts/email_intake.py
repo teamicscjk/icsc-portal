@@ -40,6 +40,8 @@ def ensure_schema_migration(conn: sqlite3.Connection) -> None:
     if "source_message_id" not in cols:
         conn.execute("ALTER TABLE projects ADD COLUMN source_message_id TEXT")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_source_msg_id ON projects(source_message_id)")
+    if "request_type" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN request_type TEXT NOT NULL DEFAULT 'project'")
 
 
 def decode_mime_str(val: str) -> str:
@@ -84,9 +86,13 @@ def extract_plain_body(msg: email.message.Message) -> str:
     return cleaned if cleaned else "(Submitted via email — see original thread)"
 
 
-def parse_tags(subject: str) -> tuple[str, str, float]:
+def parse_tags(subject: str) -> tuple[str, str, float, str]:
     entity = "ICSC"
     est_hours = 0.0
+    request_type = "project"
+
+    if re.search(r"\[(BREAK[-\s]?FIX|FIX|BUG)\]", subject, re.I):
+        request_type = "breakfix"
 
     if re.search(r"\[(3L|Three\s*Lanterns)\]", subject, re.I):
         entity = "Three Lanterns"
@@ -98,19 +104,26 @@ def parse_tags(subject: str) -> tuple[str, str, float]:
         est_hours = float(hrs_match.group(1))
 
     clean = re.sub(
-        r"\[(TASK|PORTAL|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*h(?:rs?)?)\]",
+        r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*h(?:rs?)?)\]",
         "",
         subject,
         flags=re.I,
     )
     clean = re.sub(r"^(Re:|Fwd?:)\s*", "", clean, flags=re.I).strip()
-    return (clean or "Email Task Request"), entity, est_hours
+    return (clean or "Email Task Request"), entity, est_hours, request_type
 
 
-def parse_structured_body(body: str, default_entity: str, default_requester: str, default_hours: float) -> tuple[str, str, float, str, str]:
+def parse_structured_body(
+    body: str,
+    default_entity: str,
+    default_requester: str,
+    default_hours: float,
+    default_type: str = "project",
+) -> tuple[str, str, float, str, str, str]:
     entity = default_entity
     requester = default_requester
     est_hours = default_hours
+    request_type = default_type
     problem_lines = []
     scope_lines = []
     section = None
@@ -118,6 +131,17 @@ def parse_structured_body(body: str, default_entity: str, default_requester: str
 
     for raw_line in body.splitlines():
         line = raw_line.strip()
+        m_type = re.match(r"^(?:Request\s*)?Type\s*:\s*(.+)$", line, re.I)
+        if m_type:
+            val = m_type.group(1).strip()
+            if re.search(r"(break[-\s/]?fix|fix|bug)", val, re.I):
+                request_type = "breakfix"
+            else:
+                request_type = "project"
+            matched_any = True
+            section = None
+            continue
+
         m_ent = re.match(r"^Entity\s*:\s*(.+)$", line, re.I)
         if m_ent:
             val = m_ent.group(1).strip()
@@ -168,11 +192,11 @@ def parse_structured_body(body: str, default_entity: str, default_requester: str
             scope_lines.append(line)
 
     if not matched_any:
-        return entity, requester, est_hours, body, ""
+        return entity, requester, est_hours, body, "", request_type
 
     problem_goal = "\n".join(problem_lines).strip() or body
     scope_details = "\n".join(scope_lines).strip()
-    return entity, requester, est_hours, problem_goal, scope_details
+    return entity, requester, est_hours, problem_goal, scope_details, request_type
 
 
 def ingest_message(raw_bytes: bytes) -> bool:
@@ -205,29 +229,30 @@ def ingest_message(raw_bytes: bytes) -> bool:
             conn.close()
             return False
 
-    title, tag_entity, tag_hours = parse_tags(subject)
-    entity, requester, est_hours, problem_goal, scope_details = parse_structured_body(
-        body, tag_entity, user["name"], tag_hours
+    title, tag_entity, tag_hours, tag_type = parse_tags(subject)
+    entity, requester, est_hours, problem_goal, scope_details, request_type = parse_structured_body(
+        body, tag_entity, user["name"], tag_hours, tag_type
     )
     next_id = cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM projects").fetchone()[0]
     code = f"PRJ-{next_id:03d}"
+    status = "active" if request_type == "breakfix" else "intake"
 
     cur.execute(
         """
-        INSERT INTO projects (code, title, entity, requested_by, problem_goal, scope_details, status, est_hours, source_message_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'intake', ?, ?)
+        INSERT INTO projects (code, title, request_type, entity, requested_by, problem_goal, scope_details, status, est_hours, source_message_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (code, title, entity, requester, problem_goal, scope_details, est_hours, msg_id),
+        (code, title, request_type, entity, requester, problem_goal, scope_details, status, est_hours, msg_id),
     )
     proj_id = cur.lastrowid
     cur.execute(
         "INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)",
-        (proj_id, user["name"], f"Ingested via email ({entity}, {est_hours}h)", f"Subject: {subject}"),
+        (proj_id, user["name"], f"Ingested via email ({request_type}, {entity}, {est_hours}h)", f"Subject: {subject}"),
     )
 
     conn.commit()
     conn.close()
-    print(f"Ingested {code}: '{title}' ({entity}, {est_hours}h) from {sender_email}")
+    print(f"Ingested {code} [{request_type}]: '{title}' ({entity}, {est_hours}h) from {sender_email}")
     return True
 
 
@@ -252,7 +277,7 @@ def run_imap(env: dict) -> None:
     if label_filter:
         criteria = "(UNSEEN)"
     else:
-        criteria = f'(UNSEEN SUBJECT "{tag_filter}")'
+        criteria = f'(UNSEEN OR SUBJECT "{tag_filter}" OR SUBJECT "[BREAKFIX]" SUBJECT "[FIX]")'
 
     status, data = mail.search(None, criteria)
     if status == "OK" and data and data[0]:

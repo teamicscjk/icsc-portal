@@ -167,9 +167,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <p id="kpi-headroom" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Headroom: $0.00</p>
       </div>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
-        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active High-ROI Queue</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Queue</p>
         <p id="kpi-active" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0</p>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Score &ge; 15 / 21 pts</p>
+        <p id="kpi-active-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Score &ge; 15 / 21 pts or Break / Fix</p>
       </div>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Backlog / Deposit Gate</p>
@@ -192,8 +192,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
-      <div class="flex items-center justify-between px-1">
-        <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
+      <div class="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400 mr-1">Showing open items</span>
+          <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-0.5 text-xs">
+            <button type="button" onclick="setTypeFilter('all')" id="type-filter-all" class="px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white">All</button>
+            <button type="button" onclick="setTypeFilter('project')" id="type-filter-project" class="px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Projects</button>
+            <button type="button" onclick="setTypeFilter('breakfix')" id="type-filter-breakfix" class="px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix (<span id="breakfix-count">0</span>)</button>
+          </div>
+        </div>
         <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
           <input type="checkbox" id="toggle-show-archived" onchange="loadDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
           <span>Show Closed / Archived (<span id="archived-count">0</span>)</span>
@@ -250,13 +257,33 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <section id="tab-intake" class="hidden max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm dark:shadow-none">
-      <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-1">Submit New Project / Task Request</h2>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">All requests are scored on the 1–3 ROI matrix (21 pts max). Items scoring 15+ enter the active sprint queue; items under 15 enter the backlog or can be fast-tracked with a 50% deposit.</p>
+      <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-1">Submit New Project / Break-Fix Request</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Standard projects are scored on the 1–3 ROI matrix (15+ enters Active Queue). Break / Fix items bypass ROI scoring and enter the Active Queue directly.</p>
 
       <form id="intake-form" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1.5">Request Type *</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-950/30">
+              <input type="radio" name="request_type" value="project" checked onchange="toggleIntakeType('project')" class="mt-0.5 text-indigo-600" />
+              <div>
+                <div class="text-xs font-semibold text-slate-900 dark:text-white">Standard ROI Project</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">New feature or enhancement scored 1–3 (15+ pts = Active)</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/50 dark:has-[:checked]:bg-rose-950/30">
+              <input type="radio" name="request_type" value="breakfix" onchange="toggleIntakeType('breakfix')" class="mt-0.5 text-rose-600" />
+              <div>
+                <div class="text-xs font-semibold text-slate-900 dark:text-white">Break / Fix (Urgent)</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Outage, bug, or broken workflow — bypasses ROI backlog gate</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="sm:col-span-2">
-            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Project / Task Title *</label>
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Request Title *</label>
             <input type="text" name="title" required placeholder="e.g., Automated Splynx Past-Due SMS Reminder" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
@@ -270,11 +297,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
 
         <div>
-          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Business Goal / Problem Solved *</label>
-          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
+          <label id="intake-goal-label" class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Business Goal / Problem Solved *</label>
+          <textarea id="intake-goal-input" name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+        <div id="breakfix-notice" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-xs text-rose-800 dark:text-rose-200">
+          <strong>Break / Fix Fast-Track:</strong> This request will bypass the 15-pt ROI scoring gate and enter the <strong>Active Queue</strong> immediately, prioritized ahead of standard feature backlog items.
+        </div>
+
+        <div id="roi-scoring-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <div>
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">1. Revenue & Retention (2x weight)</label>
             <select name="score_revenue" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
@@ -315,6 +346,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <option value="1">1 — Low: Cosmetic / low risk</option>
             </select>
           </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
             <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
@@ -424,6 +458,35 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <script>
     const ROLE = <?= json_encode($user['role']) ?>;
     let STATE = null;
+    let TYPE_FILTER = 'all';
+
+    function setTypeFilter(filter) {
+      TYPE_FILTER = filter;
+      ['all', 'project', 'breakfix'].forEach(f => {
+        const btn = document.getElementById('type-filter-' + f);
+        if (!btn) return;
+        btn.className = f === filter
+          ? 'px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white'
+          : 'px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+      });
+      if (STATE) renderDashboard();
+    }
+
+    function toggleIntakeType(type) {
+      const isBreakfix = type === 'breakfix';
+      const roiFields = document.getElementById('roi-scoring-fields');
+      const bfNotice = document.getElementById('breakfix-notice');
+      const goalLabel = document.getElementById('intake-goal-label');
+      const goalInput = document.getElementById('intake-goal-input');
+      if (roiFields) roiFields.classList.toggle('hidden', isBreakfix);
+      if (bfNotice) bfNotice.classList.toggle('hidden', !isBreakfix);
+      if (goalLabel) goalLabel.textContent = isBreakfix ? 'Issue Description / Impact *' : 'Business Goal / Problem Solved *';
+      if (goalInput) {
+        goalInput.placeholder = isBreakfix
+          ? 'What is broken, who is impacted, and what is the expected behavior?'
+          : 'How does this make money, save money, prevent churn, or cut support tickets?';
+      }
+    }
 
     function renderThemeIcons() {
       const isDark = document.documentElement.classList.contains('dark');
@@ -488,19 +551,27 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('kpi-cap').textContent = fmtMoney(cap);
       document.getElementById('kpi-headroom').textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
 
-      const activeCount = projects.filter(p => p.status === 'active').length;
+      const activeProjects = projects.filter(p => p.status === 'active');
+      const activeBreakfix = activeProjects.filter(p => p.request_type === 'breakfix').length;
+      const activeStandard = activeProjects.length - activeBreakfix;
       const backlogCount = projects.filter(p => ['backlog', 'waiting_deposit'].includes(p.status)).length;
-      document.getElementById('kpi-active').textContent = activeCount;
+      document.getElementById('kpi-active').textContent = activeProjects.length;
+      const activeSubEl = document.getElementById('kpi-active-sub');
+      if (activeSubEl) {
+        activeSubEl.textContent = activeBreakfix > 0
+          ? `${activeStandard} Project${activeStandard === 1 ? '' : 's'} • ${activeBreakfix} Break / Fix`
+          : 'Score ≥ 15 / 21 pts or Break / Fix';
+      }
       document.getElementById('kpi-backlog').textContent = backlogCount;
 
       const banner = document.getElementById('guardrail-banner');
       if (settings.overdue_lock) {
         banner.className = 'p-4 rounded-xl border text-sm font-medium bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200';
-        banner.textContent = 'BILLING HOLD: FreshBooks reports an overdue invoice. New feature work is paused until the balance clears.';
+        banner.textContent = 'BILLING HOLD: FreshBooks reports an overdue invoice. New feature work is paused until the balance clears (Break / Fix items remain prioritized).';
         banner.classList.remove('hidden');
       } else if (capReached) {
         banner.className = 'p-4 rounded-xl border text-sm font-medium bg-amber-50 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200';
-        banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(unbilled_wip)} / ${fmtMoney(cap)}): New tasks will queue in Backlog until current WIP is invoiced.`;
+        banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(unbilled_wip)} / ${fmtMoney(cap)}): New feature tasks will queue in Backlog until current WIP is invoiced (Break / Fix items remain prioritized).`;
         banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
@@ -511,13 +582,18 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const archCountEl = document.getElementById('archived-count');
       if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
       const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
+      const openProjects = showArchived ? projects : projects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      const breakfixCountEl = document.getElementById('breakfix-count');
+      if (breakfixCountEl) breakfixCountEl.textContent = String(openProjects.filter(p => p.request_type === 'breakfix').length);
       const filterSumEl = document.getElementById('queue-filter-summary');
       if (filterSumEl) {
         filterSumEl.textContent = showArchived
-          ? `Showing all ${projects.length} projects`
-          : `Showing open projects (${archivedProjects.length} closed / archived hidden)`;
+          ? `Showing all ${projects.length} items`
+          : `Showing open items (${archivedProjects.length} closed / archived hidden)`;
       }
-      const visibleProjects = showArchived ? projects : projects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      const visibleProjects = TYPE_FILTER === 'all'
+        ? openProjects
+        : openProjects.filter(p => (p.request_type || 'project') === TYPE_FILTER);
       tbody.innerHTML = visibleProjects.map(p => {
         const badgeColors = {
           intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
@@ -527,10 +603,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           completed: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
           billed: 'bg-slate-100 dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800'
         };
-        const scoreHtml = p.total_score !== null
-          ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${p.total_score} / 21</span>
-             <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
-          : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
+        const isBreakfix = p.request_type === 'breakfix';
+        const scoreHtml = isBreakfix && p.total_score === null
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Break / Fix</span><div class="text-[10px] text-slate-500 mt-0.5">Priority Bypass</div>`
+          : (p.total_score !== null
+              ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${p.total_score} / 21</span>
+                 <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
+              : `<span class="text-xs text-slate-500 italic">Needs Score</span>`);
 
         let actions = '';
         const invList = STATE.invoices || [];
@@ -565,7 +644,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       if (ROLE === 'admin') {
           actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
-          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
+          if (!isBreakfix) {
+            actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
+          }
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
             actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
@@ -586,7 +667,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
-              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <div class="font-medium text-slate-900 dark:text-white">${isBreakfix ? '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mr-1.5">Break / Fix</span>' : ''}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
               <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
               ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
               <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
@@ -602,7 +683,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <div>${p.logged_hours}h / ${p.est_hours}h</div>
               <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>
             </td>
-            <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">${fmtMoney(p.unbilled_wip)}</td>
+            <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
+              <div>${fmtMoney(p.unbilled_wip)}</div>
+              ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+            </td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
           </tr>
         `;
@@ -646,6 +730,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const data = await res.json();
       if (data.ok) {
         e.target.reset();
+        toggleIntakeType('project');
         switchTab('queue');
         loadDashboard();
       } else alert(data.error || 'Error submitting project');
@@ -787,7 +872,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Request Type</label>
+            <select id="edit-request-type" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
+              <option value="project">ROI Project</option>
+              <option value="breakfix">Break / Fix</option>
+            </select>
+          </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Requested By</label>
             <input type="text" id="edit-requested-by" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
@@ -837,6 +929,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('edit-id').value = p.id;
       document.getElementById('edit-modal-code').textContent = p.code;
       document.getElementById('edit-title').value = p.title || '';
+      document.getElementById('edit-request-type').value = p.request_type || 'project';
       document.getElementById('edit-entity').value = p.entity || 'ICSC';
       document.getElementById('edit-requested-by').value = p.requested_by || '';
       document.getElementById('edit-est-hours').value = p.est_hours ?? 0;
@@ -888,6 +981,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const payload = {
         id: Number(document.getElementById('edit-id').value),
         title: document.getElementById('edit-title').value,
+        request_type: document.getElementById('edit-request-type').value,
         entity: document.getElementById('edit-entity').value,
         requested_by: document.getElementById('edit-requested-by').value,
         est_hours: Number(document.getElementById('edit-est-hours').value),

@@ -36,6 +36,7 @@ try {
                     WHEN 'billed' THEN 6
                     ELSE 7
                 END,
+                CASE WHEN COALESCE(p.request_type, 'project') = 'breakfix' THEN 0 ELSE 1 END,
                 COALESCE(p.total_score, 0) DESC,
                 p.id DESC
         ")->fetchAll();
@@ -46,9 +47,10 @@ try {
             $p['total_score'] = $p['total_score'] !== null ? (int)$p['total_score'] : null;
             $p['est_hours'] = (float)$p['est_hours'];
             $p['hourly_rate'] = (float)$p['hourly_rate'];
+            $p['request_type'] = ($p['request_type'] ?? 'project') === 'breakfix' ? 'breakfix' : 'project';
             $p['logged_hours'] = (float)$p['logged_hours'];
             $p['unbilled_hours'] = (float)$p['unbilled_hours'];
-            $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed'], true)
+            $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed', 'non_billable'], true)
                 ? 0.0
                 : round($p['unbilled_hours'] * $p['hourly_rate'], 2);
             $unbilledWip += $p['unbilled_wip'];
@@ -90,6 +92,7 @@ try {
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
         $title = trim($data['title'] ?? '');
+        $requestType = (($data['request_type'] ?? 'project') === 'breakfix') ? 'breakfix' : 'project';
         $entity = trim($data['entity'] ?? 'ICSC');
         $goal = trim($data['problem_goal'] ?? '');
         $scope = trim($data['scope_details'] ?? '');
@@ -108,17 +111,20 @@ try {
         $nextId = (int)$db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM projects')->fetchColumn();
         $code = sprintf('PRJ-%03d', $nextId);
 
-        $rev = isset($data['score_revenue']) && $data['score_revenue'] !== '' ? max(1, min(3, (int)$data['score_revenue'])) : null;
-        $spd = isset($data['score_speed'])   && $data['score_speed'] !== ''   ? max(1, min(3, (int)$data['score_speed']))   : null;
-        $sav = isset($data['score_savings']) && $data['score_savings'] !== '' ? max(1, min(3, (int)$data['score_savings'])) : null;
-        $cx  = isset($data['score_cx'])      && $data['score_cx'] !== ''      ? max(1, min(3, (int)$data['score_cx']))      : null;
-        $upt = isset($data['score_uptime'])  && $data['score_uptime'] !== ''  ? max(1, min(3, (int)$data['score_uptime']))  : null;
+        $rev = ($requestType === 'project' && isset($data['score_revenue']) && $data['score_revenue'] !== '') ? max(1, min(3, (int)$data['score_revenue'])) : null;
+        $spd = ($requestType === 'project' && isset($data['score_speed'])   && $data['score_speed'] !== '')   ? max(1, min(3, (int)$data['score_speed']))   : null;
+        $sav = ($requestType === 'project' && isset($data['score_savings']) && $data['score_savings'] !== '') ? max(1, min(3, (int)$data['score_savings'])) : null;
+        $cx  = ($requestType === 'project' && isset($data['score_cx'])      && $data['score_cx'] !== '')      ? max(1, min(3, (int)$data['score_cx']))      : null;
+        $upt = ($requestType === 'project' && isset($data['score_uptime'])  && $data['score_uptime'] !== '')  ? max(1, min(3, (int)$data['score_uptime']))  : null;
 
         $status = 'intake';
         $deposit = 'na';
         $reqApproval = !empty($data['require_client_approval']);
         if ($reqApproval) {
             $status = 'pending_approval';
+        } elseif ($requestType === 'breakfix') {
+            $status = 'active';
+            $deposit = 'na';
         } elseif ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
             $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
             if ($total >= $threshold) {
@@ -130,12 +136,13 @@ try {
         }
 
         $stmt = $db->prepare('
-            INSERT INTO projects (code, title, entity, requested_by, problem_goal, scope_details, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status)
-            VALUES (:code, :title, :entity, :req, :goal, :scope, :status, :rev, :spd, :sav, :cx, :upt, :hours, :rate, :dep)
+            INSERT INTO projects (code, title, request_type, entity, requested_by, problem_goal, scope_details, status, score_revenue, score_speed, score_savings, score_cx, score_uptime, est_hours, hourly_rate, deposit_status)
+            VALUES (:code, :title, :rtype, :entity, :req, :goal, :scope, :status, :rev, :spd, :sav, :cx, :upt, :hours, :rate, :dep)
         ');
         $stmt->execute([
             ':code'   => $code,
             ':title'  => $title,
+            ':rtype'  => $requestType,
             ':entity' => $entity,
             ':req'    => $user['name'],
             ':goal'   => $goal,
@@ -146,7 +153,6 @@ try {
             ':sav'    => $sav,
             ':cx'     => $cx,
             ':upt'    => $upt,
-            ':scope'  => $scope,
             ':hours'  => $estHours,
             ':rate'   => $rate,
             ':dep'    => $deposit,
@@ -296,17 +302,22 @@ try {
             exit;
         }
 
-        $settings = get_settings_map($db);
-        $threshold = (int)($settings['active_score_threshold'] ?? 15);
-        $rev = (int)($proj['score_revenue'] ?? 1);
-        $spd = (int)($proj['score_speed'] ?? 1);
-        $sav = (int)($proj['score_savings'] ?? 1);
-        $cx  = (int)($proj['score_cx'] ?? 1);
-        $upt = (int)($proj['score_uptime'] ?? 1);
-        $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+        if (($proj['request_type'] ?? 'project') === 'breakfix') {
+            $newStatus = 'active';
+            $newDeposit = 'na';
+        } else {
+            $settings = get_settings_map($db);
+            $threshold = (int)($settings['active_score_threshold'] ?? 15);
+            $rev = (int)($proj['score_revenue'] ?? 1);
+            $spd = (int)($proj['score_speed'] ?? 1);
+            $sav = (int)($proj['score_savings'] ?? 1);
+            $cx  = (int)($proj['score_cx'] ?? 1);
+            $upt = (int)($proj['score_uptime'] ?? 1);
+            $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
 
-        $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
-        $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+            $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
+            $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+        }
 
         $upd = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
         $upd->execute([':status' => $newStatus, ':dep' => $newDeposit, ':id' => $id]);
@@ -342,6 +353,7 @@ try {
         }
 
         $title = trim($data['title'] ?? $orig['title']);
+        $requestType = (($data['request_type'] ?? ($orig['request_type'] ?? 'project')) === 'breakfix') ? 'breakfix' : 'project';
         $entity = trim($data['entity'] ?? $orig['entity']);
         $reqBy = trim($data['requested_by'] ?? $orig['requested_by']);
         $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);
@@ -357,6 +369,8 @@ try {
         }
 
         $changes = [];
+        $origType = ($orig['request_type'] ?? 'project') === 'breakfix' ? 'breakfix' : 'project';
+        if ($requestType !== $origType) $changes[] = "Type: {$origType} → {$requestType}";
         if ($title !== $orig['title']) $changes[] = "Title: \"{$orig['title']}\" → \"{$title}\"";
         if ($entity !== $orig['entity']) $changes[] = "Entity: {$orig['entity']} → {$entity}";
         if ($reqBy !== $orig['requested_by']) $changes[] = "Requested By: {$orig['requested_by']} → {$reqBy}";
@@ -367,12 +381,13 @@ try {
 
         $upd = $db->prepare('
             UPDATE projects
-            SET title = :title, entity = :entity, requested_by = :req, problem_goal = :goal,
+            SET title = :title, request_type = :rtype, entity = :entity, requested_by = :req, problem_goal = :goal,
                 scope_details = :scope, est_hours = :hours, hourly_rate = :rate, updated_at = datetime("now")
             WHERE id = :id
         ');
         $upd->execute([
             ':title'  => $title,
+            ':rtype'  => $requestType,
             ':entity' => $entity,
             ':req'    => $reqBy,
             ':goal'   => $goal,
@@ -412,17 +427,22 @@ try {
             exit;
         }
 
-        $settings = get_settings_map($db);
-        $threshold = (int)($settings['active_score_threshold'] ?? 15);
-        $rev = (int)($proj['score_revenue'] ?? 1);
-        $spd = (int)($proj['score_speed'] ?? 1);
-        $sav = (int)($proj['score_savings'] ?? 1);
-        $cx  = (int)($proj['score_cx'] ?? 1);
-        $upt = (int)($proj['score_uptime'] ?? 1);
-        $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
+        if (($proj['request_type'] ?? 'project') === 'breakfix') {
+            $newStatus = 'active';
+            $newDeposit = 'na';
+        } else {
+            $settings = get_settings_map($db);
+            $threshold = (int)($settings['active_score_threshold'] ?? 15);
+            $rev = (int)($proj['score_revenue'] ?? 1);
+            $spd = (int)($proj['score_speed'] ?? 1);
+            $sav = (int)($proj['score_savings'] ?? 1);
+            $cx  = (int)($proj['score_cx'] ?? 1);
+            $upt = (int)($proj['score_uptime'] ?? 1);
+            $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
 
-        $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
-        $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+            $newStatus = ($total >= $threshold) ? 'active' : 'backlog';
+            $newDeposit = ($total >= $threshold) ? 'na' : 'required';
+        }
 
         $upd = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
         $upd->execute([':status' => $newStatus, ':dep' => $newDeposit, ':id' => $id]);

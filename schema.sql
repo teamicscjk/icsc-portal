@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     code TEXT UNIQUE NOT NULL,
     title TEXT NOT NULL,
+    request_type TEXT NOT NULL DEFAULT 'project', -- project | breakfix
     entity TEXT NOT NULL DEFAULT 'ICSC',
     requested_by TEXT NOT NULL DEFAULT 'Curtis Davis',
     problem_goal TEXT NOT NULL,
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS projects (
     score_savings INTEGER CHECK(score_savings BETWEEN 1 AND 3),
     score_cx INTEGER CHECK(score_cx BETWEEN 1 AND 3),
     score_uptime INTEGER CHECK(score_uptime BETWEEN 1 AND 3),
-    total_score INTEGER NOT NULL DEFAULT 0,
+    total_score INTEGER DEFAULT NULL,
     est_hours REAL NOT NULL DEFAULT 0,
     hourly_rate REAL NOT NULL DEFAULT 90.00,
     fb_project_id TEXT DEFAULT NULL,
@@ -82,11 +83,14 @@ CREATE TRIGGER IF NOT EXISTS trg_projects_score_insert
 AFTER INSERT ON projects
 BEGIN
     UPDATE projects
-    SET total_score = COALESCE(NEW.score_revenue, 0) * 3
-                    + COALESCE(NEW.score_speed, 0) * 2
-                    + COALESCE(NEW.score_savings, 0)
-                    + COALESCE(NEW.score_cx, 0)
-                    + COALESCE(NEW.score_uptime, 0)
+    SET total_score = CASE
+        WHEN NEW.score_revenue IS NULL THEN NULL
+        ELSE COALESCE(NEW.score_revenue, 0) * 2
+           + COALESCE(NEW.score_speed, 0) * 2
+           + COALESCE(NEW.score_savings, 0)
+           + COALESCE(NEW.score_cx, 0)
+           + COALESCE(NEW.score_uptime, 0)
+    END
     WHERE id = NEW.id;
 END;
 
@@ -94,11 +98,14 @@ CREATE TRIGGER IF NOT EXISTS trg_projects_score_update
 AFTER UPDATE OF score_revenue, score_speed, score_savings, score_cx, score_uptime ON projects
 BEGIN
     UPDATE projects
-    SET total_score = COALESCE(NEW.score_revenue, 0) * 3
-                    + COALESCE(NEW.score_speed, 0) * 2
-                    + COALESCE(NEW.score_savings, 0)
-                    + COALESCE(NEW.score_cx, 0)
-                    + COALESCE(NEW.score_uptime, 0)
+    SET total_score = CASE
+        WHEN NEW.score_revenue IS NULL THEN NULL
+        ELSE COALESCE(NEW.score_revenue, 0) * 2
+           + COALESCE(NEW.score_speed, 0) * 2
+           + COALESCE(NEW.score_savings, 0)
+           + COALESCE(NEW.score_cx, 0)
+           + COALESCE(NEW.score_uptime, 0)
+    END
     WHERE id = NEW.id;
 END;
 

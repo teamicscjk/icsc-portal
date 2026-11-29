@@ -3,6 +3,8 @@ data/*.sqlite
 data/*.sqlite-wal
 data/*.sqlite-shm
 data/*.log
+data/*.lock
+data/.env.lock
 __pycache__/
 .DS_Store
 .playwright-auth/
