@@ -177,6 +177,9 @@ def main() -> None:
                 "INSERT INTO settings (key, value) VALUES ('overdue_lock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 ("1" if has_overdue else "0",),
             )
+            cur.execute(
+                "INSERT INTO settings (key, value) VALUES ('last_fb_sync', datetime('now')) ON CONFLICT(key) DO UPDATE SET value = datetime('now')"
+            )
             print(f"[{datetime.now().isoformat()}] Synced {len(invoices)} invoices; overdue_lock={int(has_overdue)}")
         except urllib.error.HTTPError as exc:
             print(f"[{datetime.now().isoformat()}] Invoice check failed ({exc.code}): {exc.read().decode()}")

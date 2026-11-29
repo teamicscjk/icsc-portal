@@ -75,6 +75,7 @@ try {
                 'active_score_threshold' => (int)($settings['active_score_threshold'] ?? 15),
                 'overdue_lock'           => ($settings['overdue_lock'] ?? '0') === '1',
                 'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
+                'last_fb_sync'           => $settings['last_fb_sync'] ?? '',
             ],
             'unbilled_wip' => round($unbilledWip, 2),
             'projects'     => $projects,
@@ -244,6 +245,30 @@ try {
         }
 
         echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'sync_freshbooks' && $method === 'POST') {
+        require_auth(['admin', 'client', 'billing']);
+        $settings = get_settings_map($db);
+        $lastSync = $settings['last_fb_sync'] ?? '';
+        if ($lastSync !== '') {
+            $elapsed = time() - strtotime($lastSync . ' UTC');
+            if ($elapsed >= 0 && $elapsed < 30) {
+                echo json_encode(['ok' => true, 'throttled' => true, 'wait' => 30 - $elapsed]);
+                exit;
+            }
+        }
+        $cmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' 2>&1';
+        $output = [];
+        $code = 0;
+        exec($cmd, $output, $code);
+        if ($code !== 0) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'FreshBooks sync failed: ' . implode(' ', $output)]);
+            exit;
+        }
+        echo json_encode(['ok' => true, 'output' => implode(' ', $output)]);
         exit;
     }
 

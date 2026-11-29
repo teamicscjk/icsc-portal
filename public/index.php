@@ -295,9 +295,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Synced automatically every 15 minutes from FreshBooks.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min • <span id="last-sync-label">Last updated: —</span></p>
           </div>
-          <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+          <div class="flex items-center gap-3">
+            <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+            <button id="sync-now-btn" onclick="triggerFreshBooksSync()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors">
+              <svg id="sync-now-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              <span id="sync-now-text">Sync Now</span>
+            </button>
+          </div>
         </div>
         <table class="w-full text-left border-collapse text-sm">
           <thead>
@@ -630,6 +636,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (sumEl) {
         sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)`;
       }
+      const syncLbl = document.getElementById('last-sync-label');
+      if (syncLbl) {
+        if (settings.last_fb_sync) {
+          const dt = new Date(settings.last_fb_sync.replace(' ', 'T') + 'Z');
+          syncLbl.textContent = isNaN(dt) ? `Last updated: ${settings.last_fb_sync} UTC` : `Last updated: ${dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
+        } else {
+          syncLbl.textContent = 'Last updated: Pending first sync';
+        }
+      }
       const invTbody = document.getElementById('invoices-tbody');
       if (invTbody) {
         const invColors = {
@@ -789,6 +804,30 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     async function approveDeposit(id) {
       if (!confirm('Confirm 50% upfront deposit authorization to move this project into the active queue?')) return;
       await setStatus(id, 'active', 'paid');
+    }
+
+    async function triggerFreshBooksSync() {
+      const btn = document.getElementById('sync-now-btn');
+      const icon = document.getElementById('sync-now-icon');
+      const label = document.getElementById('sync-now-text');
+      if (btn) btn.disabled = true;
+      if (icon) icon.classList.add('animate-spin');
+      if (label) label.textContent = 'Syncing...';
+      try {
+        const res = await fetch('/api.php?action=sync_freshbooks', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          alert(data.error || 'FreshBooks sync failed.');
+        } else {
+          await loadDashboard();
+        }
+      } catch (e) {
+        alert('Network error while syncing with FreshBooks.');
+      } finally {
+        if (btn) btn.disabled = false;
+        if (icon) icon.classList.remove('animate-spin');
+        if (label) label.textContent = 'Sync Now';
+      }
     }
 
     async function saveSettings() {
