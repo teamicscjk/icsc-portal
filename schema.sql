@@ -116,3 +116,13 @@ CREATE TABLE IF NOT EXISTS invoices (
     notes TEXT DEFAULT '',
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+
+CREATE TABLE IF NOT EXISTS project_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_name TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    note TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

@@ -107,6 +107,74 @@ def parse_tags(subject: str) -> tuple[str, str, float]:
     return (clean or "Email Task Request"), entity, est_hours
 
 
+def parse_structured_body(body: str, default_entity: str, default_requester: str, default_hours: float) -> tuple[str, str, float, str, str]:
+    entity = default_entity
+    requester = default_requester
+    est_hours = default_hours
+    problem_lines = []
+    scope_lines = []
+    section = None
+    matched_any = False
+
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        m_ent = re.match(r"^Entity\s*:\s*(.+)$", line, re.I)
+        if m_ent:
+            val = m_ent.group(1).strip()
+            if re.search(r"(3L|Three\s*Lanterns)", val, re.I):
+                entity = "Three Lanterns"
+            elif re.search(r"Both", val, re.I):
+                entity = "Both"
+            else:
+                entity = "ICSC"
+            matched_any = True
+            section = None
+            continue
+
+        m_req = re.match(r"^Requested\s*By\s*:\s*(.+)$", line, re.I)
+        if m_req:
+            if m_req.group(1).strip():
+                requester = m_req.group(1).strip()
+            matched_any = True
+            section = None
+            continue
+
+        m_hrs = re.match(r"^Est(?:imated)?\s*Hours?\s*:\s*(\d+(?:\.\d+)?)", line, re.I)
+        if m_hrs:
+            est_hours = float(m_hrs.group(1))
+            matched_any = True
+            section = None
+            continue
+
+        m_prob = re.match(r"^Problem(?:\s*/\s*Goal)?\s*:\s*(.*)$", line, re.I)
+        if m_prob:
+            matched_any = True
+            section = "problem"
+            if m_prob.group(1).strip():
+                problem_lines.append(m_prob.group(1).strip())
+            continue
+
+        m_scope = re.match(r"^Scope(?:\s*(?:&|and)\s*Deliverables|\s*Details)?\s*:\s*(.*)$", line, re.I)
+        if m_scope:
+            matched_any = True
+            section = "scope"
+            if m_scope.group(1).strip():
+                scope_lines.append(m_scope.group(1).strip())
+            continue
+
+        if section == "problem" and line:
+            problem_lines.append(line)
+        elif section == "scope" and line:
+            scope_lines.append(line)
+
+    if not matched_any:
+        return entity, requester, est_hours, body, ""
+
+    problem_goal = "\n".join(problem_lines).strip() or body
+    scope_details = "\n".join(scope_lines).strip()
+    return entity, requester, est_hours, problem_goal, scope_details
+
+
 def ingest_message(raw_bytes: bytes) -> bool:
     msg = email.message_from_bytes(raw_bytes)
     _, sender_email = parseaddr(msg.get("From", ""))
@@ -137,16 +205,24 @@ def ingest_message(raw_bytes: bytes) -> bool:
             conn.close()
             return False
 
-    title, entity, est_hours = parse_tags(subject)
+    title, tag_entity, tag_hours = parse_tags(subject)
+    entity, requester, est_hours, problem_goal, scope_details = parse_structured_body(
+        body, tag_entity, user["name"], tag_hours
+    )
     next_id = cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM projects").fetchone()[0]
     code = f"PRJ-{next_id:03d}"
 
     cur.execute(
         """
-        INSERT INTO projects (code, title, entity, requested_by, problem_goal, status, est_hours, source_message_id)
-        VALUES (?, ?, ?, ?, ?, 'intake', ?, ?)
+        INSERT INTO projects (code, title, entity, requested_by, problem_goal, scope_details, status, est_hours, source_message_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'intake', ?, ?)
         """,
-        (code, title, entity, user["name"], body, est_hours, msg_id),
+        (code, title, entity, requester, problem_goal, scope_details, est_hours, msg_id),
+    )
+    proj_id = cur.lastrowid
+    cur.execute(
+        "INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)",
+        (proj_id, user["name"], f"Ingested via email ({entity}, {est_hours}h)", f"Subject: {subject}"),
     )
 
     conn.commit()
