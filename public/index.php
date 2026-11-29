@@ -56,7 +56,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </div>
 
   <script>
-    function openInvoiceModal(inv) {
+    function openInvoiceModal(invOrId) {
+      const inv = typeof invOrId === 'object' ? invOrId : (STATE?.invoices || []).find(i => Number(i.id) === Number(invOrId));
+      if (!inv) return;
       document.getElementById('inv-modal-title').textContent = `Invoice #${inv.invoice_number}`;
       const stEl = document.getElementById('inv-modal-status');
       const colors = {
@@ -641,7 +643,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
         };
         invTbody.innerHTML = invoices.length ? invoices.map(inv => `
-          <tr onclick='openInvoiceModal(${JSON.stringify(inv)})' class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <tr onclick="openInvoiceModal(${Number(inv.id)})" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
             <td class="py-3 px-4 font-mono font-semibold text-indigo-600 dark:text-indigo-400">#${escapeHtml(inv.invoice_number)}</td>
             <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] uppercase border ${invColors[inv.status] || invColors.draft}">${escapeHtml(inv.status)}</span></td>
             <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
@@ -649,7 +651,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3 px-3 text-slate-700 dark:text-slate-300">${fmtMoney(inv.amount)}</td>
             <td class="py-3 px-3 font-semibold ${Number(inv.outstanding) > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}">${fmtMoney(inv.outstanding)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
-              <button onclick='openInvoiceModal(${JSON.stringify(inv)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-medium mr-1">View</button>
+              <button onclick="openInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-medium mr-1">View</button>
               ${inv.payment_url && Number(inv.outstanding) > 0 ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Pay</a>` : ''}
             </td>
           </tr>
