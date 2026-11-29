@@ -436,6 +436,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <input type="number" step="5" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
         <div>
+          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Default Hourly Rate (USD)</label>
+          <input type="number" step="5" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
+        </div>
+        <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Billing Notification Email</label>
           <input type="email" id="admin-billing-email" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
@@ -512,6 +516,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Est. Hours</label>
           <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
+
         <div>
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Hourly Rate (USD)</label>
           <input type="number" step="5" id="sc-rate" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
@@ -749,6 +754,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         score_cx: document.getElementById('sc-cx').value,
         score_uptime: document.getElementById('sc-upt').value,
         est_hours: document.getElementById('sc-hours').value,
+        hourly_rate: document.getElementById('sc-rate').value,
         hourly_rate: document.getElementById('sc-rate').value
       };
       const res = await fetch('/api.php?action=score_project', {
