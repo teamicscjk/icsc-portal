@@ -317,6 +317,87 @@ try {
         exit;
     }
 
+    if ($action === 'project_logs' && $method === 'GET') {
+        require_auth(['admin', 'client', 'billing']);
+        $projectId = (int)($_GET['project_id'] ?? 0);
+        $db->exec("CREATE TABLE IF NOT EXISTS project_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_name TEXT NOT NULL, summary TEXT NOT NULL, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+        $stmt = $db->prepare('SELECT id, user_name, summary, note, created_at FROM project_logs WHERE project_id = :pid ORDER BY id DESC');
+        $stmt->execute([':pid' => $projectId]);
+        echo json_encode(['ok' => true, 'logs' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+        exit;
+    }
+
+    if ($action === 'edit_project' && $method === 'POST') {
+        $user = require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+
+        $stmt = $db->prepare('SELECT * FROM projects WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        $orig = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$orig) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Project not found']);
+            exit;
+        }
+
+        $title = trim($data['title'] ?? $orig['title']);
+        $entity = trim($data['entity'] ?? $orig['entity']);
+        $reqBy = trim($data['requested_by'] ?? $orig['requested_by']);
+        $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);
+        $scope = trim($data['scope_details'] ?? ($orig['scope_details'] ?? ''));
+        $estHours = max(0, (float)($data['est_hours'] ?? $orig['est_hours']));
+        $hourlyRate = max(0, (float)($data['hourly_rate'] ?? $orig['hourly_rate']));
+        $note = trim($data['edit_note'] ?? '');
+
+        if ($title === '' || $goal === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Title and Problem / Goal are required']);
+            exit;
+        }
+
+        $changes = [];
+        if ($title !== $orig['title']) $changes[] = "Title: \"{$orig['title']}\" → \"{$title}\"";
+        if ($entity !== $orig['entity']) $changes[] = "Entity: {$orig['entity']} → {$entity}";
+        if ($reqBy !== $orig['requested_by']) $changes[] = "Requested By: {$orig['requested_by']} → {$reqBy}";
+        if (abs($estHours - (float)$orig['est_hours']) > 0.001) $changes[] = "Est Hours: {$orig['est_hours']}h → {$estHours}h";
+        if (abs($hourlyRate - (float)$orig['hourly_rate']) > 0.001) $changes[] = "Rate: \${$orig['hourly_rate']} → \${$hourlyRate}";
+        if ($goal !== $orig['problem_goal']) $changes[] = "Updated Problem / Goal";
+        if ($scope !== trim($orig['scope_details'] ?? '')) $changes[] = "Updated Scope & Deliverables";
+
+        $upd = $db->prepare('
+            UPDATE projects
+            SET title = :title, entity = :entity, requested_by = :req, problem_goal = :goal,
+                scope_details = :scope, est_hours = :hours, hourly_rate = :rate, updated_at = datetime("now")
+            WHERE id = :id
+        ');
+        $upd->execute([
+            ':title'  => $title,
+            ':entity' => $entity,
+            ':req'    => $reqBy,
+            ':goal'   => $goal,
+            ':scope'  => $scope,
+            ':hours'  => $estHours,
+            ':rate'   => $hourlyRate,
+            ':id'     => $id,
+        ]);
+
+        $db->exec("CREATE TABLE IF NOT EXISTS project_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_name TEXT NOT NULL, summary TEXT NOT NULL, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+        if (!empty($changes) || $note !== '') {
+            $summary = !empty($changes) ? implode('; ', $changes) : 'Project details reviewed';
+            $logStmt = $db->prepare('INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (:pid, :uname, :summary, :note)');
+            $logStmt->execute([
+                ':pid'     => $id,
+                ':uname'   => $user['name'],
+                ':summary' => $summary,
+                ':note'    => $note,
+            ]);
+        }
+
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
     if ($action === 'revert_billable' && $method === 'POST') {
         require_auth(['admin']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];

@@ -511,6 +511,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
         let actions = '';
         if (ROLE === 'admin') {
+          actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
@@ -533,8 +534,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
               <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Requested by ${escapeHtml(p.requested_by)}</div>
+              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
+              ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
+              <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
@@ -701,5 +703,148 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     loadDashboard();
   </script>
 <?php endif; ?>
+  <!-- EDIT PROJECT & CHANGE LOG MODAL -->
+  <div id="edit-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Edit Project <span id="edit-modal-code" class="font-mono text-indigo-600 dark:text-indigo-400"></span></h3>
+          <p class="text-xs text-slate-500">All changes are automatically recorded in the audit log below.</p>
+        </div>
+        <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+
+      <form id="edit-project-form" onsubmit="submitEditProject(event)" class="space-y-3">
+        <input type="hidden" id="edit-id" />
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Project Title</label>
+            <input type="text" id="edit-title" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entity</label>
+            <select id="edit-entity" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
+              <option value="ICSC">ICSC</option>
+              <option value="Three Lanterns">Three Lanterns</option>
+              <option value="Both">Both</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Requested By</label>
+            <input type="text" id="edit-requested-by" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estimated Hours</label>
+            <input type="number" step="0.5" min="0" id="edit-est-hours" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($)</label>
+            <input type="number" step="1" min="0" id="edit-hourly-rate" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Problem / Business Goal</label>
+          <textarea id="edit-problem-goal" rows="3" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Scope & Deliverables</label>
+          <textarea id="edit-scope-details" rows="4" placeholder="- Deliverable 1&#10;- Deliverable 2" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Change Log Note (optional)</label>
+          <input type="text" id="edit-note" placeholder="e.g., Added Splynx webhook deliverable after scope call with Curtis" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Save Changes & Log</button>
+        </div>
+      </form>
+
+      <div class="border-t border-slate-200 dark:border-slate-800 pt-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Edit & Activity History</h4>
+        <div id="edit-logs-list" class="space-y-2 max-h-48 overflow-y-auto text-xs">
+          <div class="text-slate-400 italic">Loading history...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function openEditModal(p) {
+      document.getElementById('edit-id').value = p.id;
+      document.getElementById('edit-modal-code').textContent = p.code;
+      document.getElementById('edit-title').value = p.title || '';
+      document.getElementById('edit-entity').value = p.entity || 'ICSC';
+      document.getElementById('edit-requested-by').value = p.requested_by || '';
+      document.getElementById('edit-est-hours').value = p.est_hours ?? 0;
+      document.getElementById('edit-hourly-rate').value = p.hourly_rate ?? 125;
+      document.getElementById('edit-problem-goal').value = p.problem_goal || '';
+      document.getElementById('edit-scope-details').value = p.scope_details || '';
+      document.getElementById('edit-note').value = '';
+      document.getElementById('edit-modal').classList.remove('hidden');
+
+      const logBox = document.getElementById('edit-logs-list');
+      logBox.innerHTML = '<div class="text-slate-400 italic">Loading history...</div>';
+      try {
+        const res = await fetch(`/api.php?action=project_logs&project_id=${Number(p.id)}`);
+        const data = await res.json();
+        const logs = data.logs || [];
+        if (!logs.length) {
+          logBox.innerHTML = '<div class="text-slate-400 italic">No edits logged yet.</div>';
+        } else {
+          logBox.innerHTML = logs.map(l => `
+            <div class="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-2.5">
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mb-0.5">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">${escapeHtml(l.user_name)}</span>
+                <span>${escapeHtml(l.created_at)} UTC</span>
+              </div>
+              <div class="text-slate-800 dark:text-slate-200">${escapeHtml(l.summary)}</div>
+              ${l.note ? `<div class="text-indigo-600 dark:text-indigo-400 mt-0.5">Note: ${escapeHtml(l.note)}</div>` : ''}
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        logBox.innerHTML = '<div class="text-rose-500">Unable to load history.</div>';
+      }
+    }
+
+    function closeEditModal() {
+      document.getElementById('edit-modal').classList.add('hidden');
+    }
+
+    async function submitEditProject(e) {
+      e.preventDefault();
+      const payload = {
+        id: Number(document.getElementById('edit-id').value),
+        title: document.getElementById('edit-title').value,
+        entity: document.getElementById('edit-entity').value,
+        requested_by: document.getElementById('edit-requested-by').value,
+        est_hours: Number(document.getElementById('edit-est-hours').value),
+        hourly_rate: Number(document.getElementById('edit-hourly-rate').value),
+        problem_goal: document.getElementById('edit-problem-goal').value,
+        scope_details: document.getElementById('edit-scope-details').value,
+        edit_note: document.getElementById('edit-note').value
+      };
+      const res = await fetch('/api.php?action=edit_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        closeEditModal();
+        loadDashboard();
+      } else {
+        alert(data.error || 'Failed to save changes');
+      }
+    }
+  </script>
 </body>
 </html>
