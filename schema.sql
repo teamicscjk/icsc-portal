@@ -17,8 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT UNIQUE NOT NULL COLLATE NOCASE,
     name TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'client',
-    active INTEGER NOT NULL DEFAULT 1,
+    role TEXT NOT NULL DEFAULT 'client',         -- admin | client | billing
+    active INTEGER NOT NULL DEFAULT 1,           -- 1 = enabled, 0 = revoked
     google_sub TEXT,
     avatar_url TEXT,
     last_login_at TEXT,
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 INSERT OR IGNORE INTO users (email, name, role, active) VALUES
     ('jonathan@kos-designs.com', 'Jonathan Kosakowski', 'admin', 1),
+    ('jonathan@team-icsc.com', 'Jonathan Kosakowski', 'admin', 1),
     ('curtis.davis@team-icsc.com', 'Curtis Davis', 'client', 1),
     ('kyle.mcnulty@team-icsc.com', 'Kyle McNulty', 'client', 1),
     ('billing@team-icsc.com', 'ICSC Billing', 'billing', 1);
@@ -38,7 +39,7 @@ CREATE TABLE IF NOT EXISTS projects (
     entity TEXT NOT NULL DEFAULT 'ICSC',
     requested_by TEXT NOT NULL DEFAULT 'Curtis Davis',
     problem_goal TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'intake',
+    status TEXT NOT NULL DEFAULT 'intake',         -- intake | active | backlog | waiting_deposit | completed | billed
     score_revenue INTEGER CHECK(score_revenue BETWEEN 1 AND 3),
     score_speed INTEGER CHECK(score_speed BETWEEN 1 AND 3),
     score_savings INTEGER CHECK(score_savings BETWEEN 1 AND 3),
@@ -50,9 +51,10 @@ CREATE TABLE IF NOT EXISTS projects (
     ) STORED,
     est_hours REAL NOT NULL DEFAULT 0,
     hourly_rate REAL NOT NULL DEFAULT 125.00,
-    deposit_status TEXT NOT NULL DEFAULT 'na',
+    deposit_status TEXT NOT NULL DEFAULT 'na',     -- na | required | paid
     freshbooks_project_id TEXT,
     freshbooks_invoice_id TEXT,
+    source_message_id TEXT UNIQUE,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

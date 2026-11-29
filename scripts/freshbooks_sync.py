@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Cron-scheduled FreshBooks API v2 sync for roi-portal.
+Cron-scheduled FreshBooks API v2 sync & automatic OAuth token rotation for roi-portal.
+- Refreshes access_token automatically if FreshBooks returns HTTP 401 and persists new tokens to .env.
 - Checks Curtis's FreshBooks invoices for overdue balances and toggles `overdue_lock`.
-- Pushes unbilled SQLite `time_logs` to FreshBooks Time Tracking and saves returned entry IDs.
+- Pushes unbilled SQLite `time_logs` to FreshBooks Time Tracking and records returned entry IDs.
 """
+import re
 import sqlite3
 import json
 import urllib.request
@@ -20,7 +22,7 @@ def load_env(path: Path) -> dict:
     env = {}
     if not path.exists():
         return env
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -29,7 +31,65 @@ def load_env(path: Path) -> dict:
     return env
 
 
-def fb_request(url: str, token: str, method: str = "GET", payload: dict | None = None) -> dict:
+def update_env_values(path: Path, updates: dict[str, str]) -> None:
+    if not path.exists():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()
+    new_lines = []
+    seen = set()
+    for line in lines:
+        m = re.match(r"^([A-Z0-9_]+)\s*=", line.strip())
+        if m and m.group(1) in updates:
+            key = m.group(1)
+            new_lines.append(f"{key}={updates[key]}")
+            seen.add(key)
+        else:
+            new_lines.append(line)
+    for k, v in updates.items():
+        if k not in seen:
+            new_lines.append(f"{k}={v}")
+    path.write_text("
+".join(new_lines) + "
+", encoding="utf-8")
+
+
+def refresh_fb_token(env: dict) -> str:
+    refresh_token = env.get("FRESHBOOKS_REFRESH_TOKEN", "")
+    client_id = env.get("FRESHBOOKS_OAUTH_CLIENT_ID", "")
+    client_secret = env.get("FRESHBOOKS_OAUTH_CLIENT_SECRET", "")
+    if not (refresh_token and client_id and client_secret):
+        raise RuntimeError("Missing FreshBooks OAuth refresh credentials in .env")
+
+    payload = json.dumps({
+        "grant_type": "refresh_token",
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "refresh_token": refresh_token,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.freshbooks.com/auth/oauth/token",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    new_access = data["access_token"]
+    new_refresh = data.get("refresh_token", refresh_token)
+    env["FRESHBOOKS_ACCESS_TOKEN"] = new_access
+    env["FRESHBOOKS_REFRESH_TOKEN"] = new_refresh
+    update_env_values(ENV_PATH, {
+        "FRESHBOOKS_ACCESS_TOKEN": new_access,
+        "FRESHBOOKS_REFRESH_TOKEN": new_refresh,
+    })
+    print(f"[{datetime.now().isoformat()}] Rotated FreshBooks OAuth access token.")
+    return new_access
+
+
+def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = None) -> dict:
+    token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
     headers = {
         "Authorization": f"Bearer {token}",
         "Api-Version": "alpha",
@@ -37,8 +97,17 @@ def fb_request(url: str, token: str, method: str = "GET", payload: dict | None =
     }
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            new_token = refresh_fb_token(env)
+            headers["Authorization"] = f"Bearer {new_token}"
+            retry_req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            with urllib.request.urlopen(retry_req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        raise
 
 
 def main() -> None:
@@ -59,7 +128,7 @@ def main() -> None:
     if account_id and client_id:
         inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}"
         try:
-            inv_data = fb_request(inv_url, token)
+            inv_data = fb_request(inv_url, env)
             invoices = inv_data.get("response", {}).get("result", {}).get("invoices", [])
             has_overdue = any(inv.get("v3_status") == "overdue" for inv in invoices)
             cur.execute(
@@ -67,7 +136,7 @@ def main() -> None:
                 ("1" if has_overdue else "0",),
             )
             print(f"[{datetime.now().isoformat()}] Overdue check complete: overdue_lock={int(has_overdue)}")
-        except urllib.error.URLError as exc:
+        except Exception as exc:
             print(f"[{datetime.now().isoformat()}] Invoice check failed: {exc}")
 
     if business_id and client_id:
@@ -93,12 +162,12 @@ def main() -> None:
                 }
             }
             try:
-                res = fb_request(te_url, token, method="POST", payload=payload)
+                res = fb_request(te_url, env, method="POST", payload=payload)
                 entry_id = str(res.get("response", {}).get("result", {}).get("time_entry", {}).get("id", ""))
                 if entry_id:
                     cur.execute("UPDATE time_logs SET freshbooks_time_entry_id = ? WHERE id = ?", (entry_id, r["id"]))
                     print(f"[{datetime.now().isoformat()}] Synced time_log #{r['id']} -> FB entry {entry_id}")
-            except urllib.error.URLError as exc:
+            except Exception as exc:
                 print(f"[{datetime.now().isoformat()}] Failed syncing time_log #{r['id']}: {exc}")
 
     conn.commit()
