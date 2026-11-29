@@ -187,8 +187,46 @@ def main() -> None:
             print(f"[{datetime.now().isoformat()}] Invoice check failed: {exc}")
 
     if business_id and client_id:
+        # 1. Create FreshBooks projects for any billable portal projects missing fb_project_id
+        unlinked_projects = cur.execute("""
+            SELECT id, code, title, problem_goal, scope_details, est_hours, hourly_rate
+            FROM projects
+            WHERE (fb_project_id IS NULL OR fb_project_id = '')
+              AND status != 'non_billable'
+        """).fetchall()
+
+        proj_url = f"https://api.freshbooks.com/projects/business/{business_id}/projects"
+        for p in unlinked_projects:
+            desc_parts = [p["problem_goal"] or ""]
+            if p["scope_details"] and p["scope_details"].strip():
+                desc_parts.append("Scope & Deliverables:\n" + p["scope_details"].strip())
+            fb_proj_body = {
+                "project": {
+                    "title": f"{p['code']} — {p['title']}"[:255],
+                    "client_id": int(client_id),
+                    "project_type": "hourly_rate",
+                    "billing_method": "project_rate",
+                    "rate": f"{float(p['hourly_rate'] or 90):.2f}",
+                    "description": "\n\n".join(part for part in desc_parts if part),
+                }
+            }
+            if float(p["est_hours"] or 0) > 0:
+                fb_proj_body["project"]["budget"] = int(round(float(p["est_hours"]) * 3600))
+            try:
+                p_res = fb_request(proj_url, env, method="POST", payload=fb_proj_body)
+                fb_pid = str((p_res.get("project") or p_res.get("response", {}).get("result", {}).get("project") or {}).get("id", ""))
+                if fb_pid:
+                    cur.execute("UPDATE projects SET fb_project_id = ? WHERE id = ?", (fb_pid, p["id"]))
+                    conn.commit()
+                    print(f"[{datetime.now().isoformat()}] Created FB Project #{fb_pid} for {p['code']}")
+            except urllib.error.HTTPError as exc:
+                print(f"[{datetime.now().isoformat()}] Failed creating FB Project for {p['code']} ({exc.code}): {exc.read().decode()}")
+            except Exception as exc:
+                print(f"[{datetime.now().isoformat()}] Failed creating FB Project for {p['code']}: {exc}")
+
+        # 2. Push unbilled time_logs linked to their FreshBooks project_id
         rows = cur.execute("""
-            SELECT t.id, t.hours, t.note, t.logged_at, p.code, p.title
+            SELECT t.id, t.hours, t.note, t.logged_at, p.code, p.title, p.fb_project_id
             FROM time_logs t
             JOIN projects p ON p.id = t.project_id
             WHERE t.freshbooks_time_entry_id IS NULL AND t.billed = 0
@@ -198,16 +236,17 @@ def main() -> None:
         for r in rows:
             duration_sec = int(round(float(r["hours"]) * 3600))
             started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            payload = {
-                "time_entry": {
-                    "is_logged": True,
-                    "duration": duration_sec,
-                    "note": f"[{r['code']}] {r['title']} — {r['note'] or ''}".strip(),
-                    "started_at": started_at,
-                    "client_id": int(client_id),
-                    "billable": True,
-                }
+            te_obj = {
+                "is_logged": True,
+                "duration": duration_sec,
+                "note": f"[{r['code']}] {r['title']} — {r['note'] or ''}".strip(),
+                "started_at": started_at,
+                "client_id": int(client_id),
+                "billable": True,
             }
+            if r["fb_project_id"]:
+                te_obj["project_id"] = int(r["fb_project_id"])
+            payload = {"time_entry": te_obj}
             try:
                 res = fb_request(te_url, env, method="POST", payload=payload)
                 entry_id = str((res.get("time_entry") or res.get("response", {}).get("result", {}).get("time_entry") or {}).get("id", ""))

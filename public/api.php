@@ -152,6 +152,10 @@ try {
             ':dep'    => $deposit,
         ]);
 
+                if ($status !== 'non_billable') {
+            $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+            @exec($bgCmd);
+        }
         echo json_encode(['ok' => true, 'code' => $code]);
         exit;
     }
@@ -307,6 +311,8 @@ try {
         $upd = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
         $upd->execute([':status' => $newStatus, ':dep' => $newDeposit, ':id' => $id]);
 
+                $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+        @exec($bgCmd);
         echo json_encode(['ok' => true, 'status' => $newStatus, 'deposit_status' => $newDeposit]);
         exit;
     }

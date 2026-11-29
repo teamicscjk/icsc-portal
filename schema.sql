@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS projects (
     entity TEXT NOT NULL DEFAULT 'ICSC',
     requested_by TEXT NOT NULL DEFAULT 'Curtis Davis',
     problem_goal TEXT NOT NULL,
+    scope_details TEXT DEFAULT '',
     status TEXT NOT NULL DEFAULT 'intake',         -- intake | active | backlog | waiting_deposit | completed | billed
     score_revenue INTEGER CHECK(score_revenue BETWEEN 1 AND 3),
     score_speed INTEGER CHECK(score_speed BETWEEN 1 AND 3),
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS projects (
     total_score INTEGER NOT NULL DEFAULT 0,
     est_hours REAL NOT NULL DEFAULT 0,
     hourly_rate REAL NOT NULL DEFAULT 125.00,
+    fb_project_id TEXT DEFAULT NULL,
     deposit_status TEXT NOT NULL DEFAULT 'na',     -- na | required | paid
     freshbooks_project_id TEXT,
     freshbooks_invoice_id TEXT,
