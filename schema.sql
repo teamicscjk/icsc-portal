@@ -45,10 +45,7 @@ CREATE TABLE IF NOT EXISTS projects (
     score_savings INTEGER CHECK(score_savings BETWEEN 1 AND 3),
     score_cx INTEGER CHECK(score_cx BETWEEN 1 AND 3),
     score_uptime INTEGER CHECK(score_uptime BETWEEN 1 AND 3),
-    total_score INTEGER GENERATED ALWAYS AS (
-        CASE WHEN score_revenue IS NULL THEN NULL
-        ELSE (score_revenue * 2) + (score_speed * 2) + score_savings + score_cx + score_uptime END
-    ) STORED,
+    total_score INTEGER NOT NULL DEFAULT 0,
     est_hours REAL NOT NULL DEFAULT 0,
     hourly_rate REAL NOT NULL DEFAULT 125.00,
     deposit_status TEXT NOT NULL DEFAULT 'na',     -- na | required | paid
@@ -78,3 +75,27 @@ INSERT OR IGNORE INTO time_logs (id, project_id, hours, note, billed) VALUES
     (1, 1, 6.5, 'API usage polling & Splynx webhook handler', 0),
     (2, 1, 3.0, 'Overage billing line-item sync testing', 0),
     (3, 2, 4.0, 'GAM/GYB mailbox export & DNS MX cutover prep', 0);
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_score_insert
+AFTER INSERT ON projects
+BEGIN
+    UPDATE projects
+    SET total_score = COALESCE(NEW.score_revenue, 0) * 3
+                    + COALESCE(NEW.score_speed, 0) * 2
+                    + COALESCE(NEW.score_savings, 0)
+                    + COALESCE(NEW.score_cx, 0)
+                    + COALESCE(NEW.score_uptime, 0)
+    WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_score_update
+AFTER UPDATE OF score_revenue, score_speed, score_savings, score_cx, score_uptime ON projects
+BEGIN
+    UPDATE projects
+    SET total_score = COALESCE(NEW.score_revenue, 0) * 3
+                    + COALESCE(NEW.score_speed, 0) * 2
+                    + COALESCE(NEW.score_savings, 0)
+                    + COALESCE(NEW.score_cx, 0)
+                    + COALESCE(NEW.score_uptime, 0)
+    WHERE id = NEW.id;
+END;
