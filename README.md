@@ -4,15 +4,20 @@ A lightweight, database-driven client portal and project intake/scoring tracker 
 
 ## Screenshots
 
-### Dashboard & WIP Guardrails (Dark & Light Mode)
-![Dashboard Dark Mode](docs/screenshots/01-dashboard-dark.png)
-![Dashboard Light Mode](docs/screenshots/04-dashboard-light.png)
+### Dashboard & WIP Guardrails
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Active Project Queue
+![Project Queue](docs/screenshots/tab_project_queue.png)
+
+### FreshBooks Invoices & Billing Visibility
+![Invoices](docs/screenshots/tab_invoices_4.png)
 
 ### Client Project Intake & 1–3 ROI Scoring
-![Submit Request Form](docs/screenshots/03-submit-request-form.png)
+![Submit Request Form](docs/screenshots/tab_submit_request.png)
 
 ### Admin & Google Workspace SSO Access Control
-![Admin & Access Control](docs/screenshots/02-admin-access-control.png)
+![Admin & Access Control](docs/screenshots/tab_admin_access_control.png)
 
 ---
 

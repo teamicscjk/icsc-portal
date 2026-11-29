@@ -5,3 +5,4 @@ data/*.sqlite-shm
 data/*.log
 __pycache__/
 .DS_Store
+.playwright-auth/
