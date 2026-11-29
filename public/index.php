@@ -12,7 +12,104 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ICSC / Three Lanterns — Project ROI & WIP Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- INVOICE DETAIL MODAL -->
+  <div id="invoice-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeInvoiceModal()">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h3 id="inv-modal-title" class="text-lg font-bold text-slate-900 dark:text-white font-mono">Invoice #—</h3>
+            <span id="inv-modal-status" class="px-2.5 py-0.5 rounded-full text-[11px] uppercase border"></span>
+          </div>
+          <p id="inv-modal-dates" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
+        </div>
+        <button onclick="closeInvoiceModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1">&times;</button>
+      </div>
+
+      <div class="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 dark:text-slate-400">
+              <th class="py-2.5 px-3">Item / Description</th>
+              <th class="py-2.5 px-3 text-right">Qty</th>
+              <th class="py-2.5 px-3 text-right">Rate</th>
+              <th class="py-2.5 px-3 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody id="inv-modal-lines" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+        </table>
+      </div>
+
+      <div id="inv-modal-notes-wrap" class="hidden bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div class="space-y-0.5">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Invoice Total: <span id="inv-modal-total" class="font-semibold text-slate-800 dark:text-slate-200"></span></div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white">Balance Due: <span id="inv-modal-due"></span></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="closeInvoiceModal()" class="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold">Close</button>
+          <a id="inv-modal-pay-btn" href="#" target="_blank" rel="noopener" class="hidden px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm">Pay Now in FreshBooks &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
+    function openInvoiceModal(inv) {
+      document.getElementById('inv-modal-title').textContent = `Invoice #${inv.invoice_number}`;
+      const stEl = document.getElementById('inv-modal-status');
+      const colors = {
+        overdue: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+        sent: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+        partial: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+        draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+        paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+      };
+      stEl.className = `px-2.5 py-0.5 rounded-full text-[11px] uppercase border ${colors[inv.status] || colors.draft}`;
+      stEl.textContent = inv.status;
+      document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}`;
+
+      let lines = [];
+      try { lines = JSON.parse(inv.lines_json || '[]'); } catch (e) { lines = []; }
+      const linesTbody = document.getElementById('inv-modal-lines');
+      linesTbody.innerHTML = lines.length ? lines.map(ln => `
+        <tr>
+          <td class="py-2.5 px-3">
+            <div class="font-medium text-slate-900 dark:text-white">${escapeHtml(ln.name || 'Service')}</div>
+            ${ln.description ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 whitespace-pre-line">${escapeHtml(ln.description)}</div>` : ''}
+          </td>
+          <td class="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">${ln.qty}</td>
+          <td class="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">${fmtMoney(ln.rate)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-slate-900 dark:text-white">${fmtMoney(ln.total)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" class="py-4 text-center text-slate-500">No line item breakdown cached for this invoice.</td></tr>';
+
+      const notesWrap = document.getElementById('inv-modal-notes-wrap');
+      if (inv.notes && inv.notes.trim()) {
+        notesWrap.textContent = inv.notes.trim();
+        notesWrap.classList.remove('hidden');
+      } else {
+        notesWrap.classList.add('hidden');
+      }
+
+      document.getElementById('inv-modal-total').textContent = fmtMoney(inv.amount);
+      document.getElementById('inv-modal-due').textContent = fmtMoney(inv.outstanding);
+
+      const payBtn = document.getElementById('inv-modal-pay-btn');
+      if (inv.payment_url && Number(inv.outstanding) > 0) {
+        payBtn.href = inv.payment_url;
+        payBtn.classList.remove('hidden');
+      } else {
+        payBtn.classList.add('hidden');
+      }
+
+      document.getElementById('invoice-modal').classList.remove('hidden');
+    }
+
+    function closeInvoiceModal() {
+      document.getElementById('invoice-modal').classList.add('hidden');
+    }
     tailwind.config = { darkMode: 'class' };
     (function () {
       const saved = localStorage.getItem('kds_theme');
@@ -531,15 +628,16 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
         };
         invTbody.innerHTML = invoices.length ? invoices.map(inv => `
-          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-            <td class="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-white">#${escapeHtml(inv.invoice_number)}</td>
+          <tr onclick='openInvoiceModal(${JSON.stringify(inv)})' class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+            <td class="py-3 px-4 font-mono font-semibold text-indigo-600 dark:text-indigo-400">#${escapeHtml(inv.invoice_number)}</td>
             <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] uppercase border ${invColors[inv.status] || invColors.draft}">${escapeHtml(inv.status)}</span></td>
             <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
             <td class="py-3 px-3 text-xs ${inv.status === 'overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-600 dark:text-slate-400'}">${escapeHtml(inv.due_date || '—')}</td>
             <td class="py-3 px-3 text-slate-700 dark:text-slate-300">${fmtMoney(inv.amount)}</td>
             <td class="py-3 px-3 font-semibold ${Number(inv.outstanding) > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}">${fmtMoney(inv.outstanding)}</td>
-            <td class="py-3 px-4 text-right">
-              ${inv.payment_url ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">View / Pay</a>` : '<span class="text-xs text-slate-400">FreshBooks</span>'}
+            <td class="py-3 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+              <button onclick='openInvoiceModal(${JSON.stringify(inv)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-medium mr-1">View</button>
+              ${inv.payment_url && Number(inv.outstanding) > 0 ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Pay</a>` : ''}
             </td>
           </tr>
         `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-500">No invoices synced yet.</td></tr>';

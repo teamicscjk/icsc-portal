@@ -124,7 +124,7 @@ def main() -> None:
     cur = conn.cursor()
 
     if account_id and client_id:
-        inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}"
+        inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}&include[]=lines"
         try:
             inv_data = fb_request(inv_url, env)
             invoices = inv_data.get("response", {}).get("result", {}).get("invoices", [])
@@ -137,10 +137,30 @@ def main() -> None:
                 due_date = str(inv.get("due_date") or "")
                 amount = float((inv.get("amount") or {}).get("amount") or 0.0)
                 outstanding = float((inv.get("outstanding") or {}).get("amount") or 0.0)
+                notes = str(inv.get("notes") or "")
+                raw_lines = inv.get("lines") or []
+                clean_lines = [
+                    {
+                        "name": str(ln.get("name") or ""),
+                        "description": str(ln.get("description") or ""),
+                        "qty": float(ln.get("qty") or 1),
+                        "rate": float((ln.get("unit_cost") or {}).get("amount") or 0.0),
+                        "total": float((ln.get("amount") or {}).get("amount") or 0.0),
+                    }
+                    for ln in raw_lines
+                ]
+                lines_json = json.dumps(clean_lines)
                 pay_url = str(inv.get("direct_links", {}).get("share_link") or "")
+                if not pay_url and status in ("sent", "overdue", "partial", "viewed"):
+                    try:
+                        sl_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices/{fb_id}/share_link?share_method=share_link"
+                        sl_res = fb_request(sl_url, env)
+                        pay_url = str(sl_res.get("response", {}).get("result", {}).get("share_link", {}).get("share_link") or "")
+                    except Exception:
+                        pass
                 cur.execute("""
-                    INSERT INTO invoices (fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    INSERT INTO invoices (fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, lines_json, notes, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                     ON CONFLICT(fb_invoice_id) DO UPDATE SET
                         invoice_number = excluded.invoice_number,
                         status = excluded.status,
@@ -149,8 +169,10 @@ def main() -> None:
                         amount = excluded.amount,
                         outstanding = excluded.outstanding,
                         payment_url = CASE WHEN excluded.payment_url != '' THEN excluded.payment_url ELSE invoices.payment_url END,
+                        lines_json = excluded.lines_json,
+                        notes = excluded.notes,
                         updated_at = CURRENT_TIMESTAMP
-                """, (fb_id, inv_num, status, create_date, due_date, amount, outstanding, pay_url))
+                """, (fb_id, inv_num, status, create_date, due_date, amount, outstanding, pay_url, lines_json, notes))
             cur.execute(
                 "INSERT INTO settings (key, value) VALUES ('overdue_lock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 ("1" if has_overdue else "0",),

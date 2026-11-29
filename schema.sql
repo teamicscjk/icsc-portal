@@ -110,5 +110,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     amount REAL NOT NULL DEFAULT 0.0,
     outstanding REAL NOT NULL DEFAULT 0.0,
     payment_url TEXT DEFAULT '',
+    lines_json TEXT DEFAULT '[]',
+    notes TEXT DEFAULT '',
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
