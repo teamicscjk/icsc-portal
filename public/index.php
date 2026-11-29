@@ -533,7 +533,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
 
         let actions = '';
-        const invList = data.invoices || [];
+        const invList = STATE.invoices || [];
       const openInvCount = invList.filter(i => Number(i.outstanding || 0) > 0 && i.status !== 'paid').length;
       const invBadge = document.getElementById('invoices-tab-badge');
       if (invBadge) invBadge.textContent = String(openInvCount || invList.length);
