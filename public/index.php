@@ -108,6 +108,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('scope-modal-est').textContent = `Logged: ${p.logged_hours}h / Est: ${p.est_hours}h @ ${fmtMoney(rate)}/hr (${fmtMoney(estTotal)} est.)`;
 
       const editBtn = document.getElementById('scope-modal-edit-btn');
+      if (p.status === 'pending_approval' && (ROLE === 'client' || ROLE === 'admin')) {
+          actions += `<button onclick="approveProject(${Number(p.id)}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold mr-1">Approve Scope</button>`;
+        }
       if (ROLE === 'admin') {
         editBtn.classList.remove('hidden');
         editBtn.onclick = () => { closeScopeModal(); openScoreModal(p); };
@@ -268,7 +271,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const res = await fetch('/auth_google.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: response.credential })
+        body: JSON.stringify({ require_client_approval: document.querySelector('#intake-form [name=\"require_client_approval\"]')?.checked ? 1 : 0, credential: response.credential })
       });
       const data = await res.json();
       if (data.ok) {
@@ -495,7 +498,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
 
         <div class="pt-2 flex justify-end">
+          <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" name="require_client_approval" value="1" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-indigo-600" />
+            <span>Require client approval before starting (queues as <strong>Awaiting Approval</strong>)</span>
+          </label>
           <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">Submit to Queue</button>
+        </div>
         </div>
       </form>
     </section>
@@ -685,6 +694,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       tbody.innerHTML = projects.map(p => {
         const badgeColors = {
           intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+        pending_approval: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+        non_billable: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700',
           active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
           backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
           waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
@@ -748,7 +759,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs" title="Dismiss as Non-Billable">No-Charge</button>`;
           }
         } else if (p.deposit_status === 'required' && p.status !== 'active') {
           actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
@@ -880,6 +892,18 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         body: JSON.stringify({ id, status, deposit_status })
       });
       loadDashboard();
+    }
+
+    async function approveProject(id, code) {
+      if (!confirm(`Approve scope and estimated budget for ${code}?`)) return;
+      const res = await fetch('/api.php?action=approve_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else alert(data.error || 'Failed to approve project');
     }
 
     async function approveDeposit(id) {
