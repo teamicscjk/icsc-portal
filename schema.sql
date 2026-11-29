@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 INSERT OR IGNORE INTO settings (key, value) VALUES
     ('wip_cap_usd', '2000.00'),
-    ('default_rate_usd', '125.00'),
+    ('default_rate_usd', '90.00'),
     ('active_score_threshold', '15'),
     ('overdue_lock', '0'),
     ('billing_notify_email', 'billing@team-icsc.com');
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS projects (
     score_uptime INTEGER CHECK(score_uptime BETWEEN 1 AND 3),
     total_score INTEGER NOT NULL DEFAULT 0,
     est_hours REAL NOT NULL DEFAULT 0,
-    hourly_rate REAL NOT NULL DEFAULT 125.00,
+    hourly_rate REAL NOT NULL DEFAULT 90.00,
     fb_project_id TEXT DEFAULT NULL,
     deposit_status TEXT NOT NULL DEFAULT 'na',     -- na | required | paid
     freshbooks_project_id TEXT,

@@ -71,7 +71,7 @@ try {
             'user'         => $user,
             'settings'     => [
                 'wip_cap_usd'            => (float)($settings['wip_cap_usd'] ?? 2000),
-                'default_rate_usd'       => (float)($settings['default_rate_usd'] ?? 125),
+                'default_rate_usd'       => (float)($settings['default_rate_usd'] ?? 90),
                 'active_score_threshold' => (int)($settings['active_score_threshold'] ?? 15),
                 'overdue_lock'           => ($settings['overdue_lock'] ?? '0') === '1',
                 'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
@@ -102,7 +102,7 @@ try {
         }
 
         $settings = get_settings_map($db);
-        $rate = (float)($settings['default_rate_usd'] ?? 125.00);
+        $rate = (float)($settings['default_rate_usd'] ?? 90.00);
         $threshold = (int)($settings['active_score_threshold'] ?? 15);
 
         $nextId = (int)$db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM projects')->fetchColumn();
@@ -174,7 +174,7 @@ try {
         $estHours = max(0, (float)($data['est_hours'] ?? 0));
 
         $settings = get_settings_map($db);
-        $defaultRate = (float)($settings['default_rate_usd'] ?? 125.00);
+        $defaultRate = (float)($settings['default_rate_usd'] ?? 90.00);
         $rawRate = $data['hourly_rate'] ?? '';
         $hourlyRate = ($rawRate !== '' && is_numeric($rawRate)) ? max(0, (float)$rawRate) : $defaultRate;
 

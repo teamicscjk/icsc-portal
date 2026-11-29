@@ -545,7 +545,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
             <td class="py-3.5 px-3">${scoreHtml}</td>
-            <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${p.logged_hours}h / ${p.est_hours}h</td>
+            <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
+              <div>${p.logged_hours}h / ${p.est_hours}h</div>
+              <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>
+            </td>
             <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">${fmtMoney(p.unbilled_wip)}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
           </tr>
@@ -738,11 +741,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estimated Hours</label>
-            <input type="number" step="0.5" min="0" id="edit-est-hours" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+            <input type="number" step="0.5" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($)</label>
-            <input type="number" step="1" min="0" id="edit-hourly-rate" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($) <span id="edit-cost-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
+            <input type="number" step="1" min="0" id="edit-hourly-rate" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
         </div>
 
@@ -784,10 +787,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('edit-entity').value = p.entity || 'ICSC';
       document.getElementById('edit-requested-by').value = p.requested_by || '';
       document.getElementById('edit-est-hours').value = p.est_hours ?? 0;
-      document.getElementById('edit-hourly-rate').value = p.hourly_rate ?? 125;
+      document.getElementById('edit-hourly-rate').value = p.hourly_rate ?? 90;
       document.getElementById('edit-problem-goal').value = p.problem_goal || '';
       document.getElementById('edit-scope-details').value = p.scope_details || '';
       document.getElementById('edit-note').value = '';
+      updateEditCostPreview();
       document.getElementById('edit-modal').classList.remove('hidden');
 
       const logBox = document.getElementById('edit-logs-list');
@@ -813,6 +817,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       } catch (err) {
         logBox.innerHTML = '<div class="text-rose-500">Unable to load history.</div>';
       }
+    }
+
+    function updateEditCostPreview() {
+      const hrs = Number(document.getElementById('edit-est-hours')?.value || 0);
+      const rate = Number(document.getElementById('edit-hourly-rate')?.value || 0);
+      const el = document.getElementById('edit-cost-preview');
+      if (el) el.textContent = `• Est. ${fmtMoney(hrs * rate)}`;
     }
 
     function closeEditModal() {
