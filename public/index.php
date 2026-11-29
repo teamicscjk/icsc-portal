@@ -12,174 +12,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ICSC / Three Lanterns — Project ROI & WIP Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- PROJECT SCOPE MODAL -->
-  <div id="scope-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeScopeModal()">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
-      <div class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-        <div>
-          <div class="text-xs font-mono text-indigo-600 dark:text-indigo-400" id="scope-modal-code">PRJ-000</div>
-          <h3 id="scope-modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Project Scope</h3>
-          <p id="scope-modal-meta" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
-        </div>
-        <button onclick="closeScopeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1">&times;</button>
-      </div>
-
-      <div>
-        <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1">Business Goal</div>
-        <div id="scope-modal-goal" class="text-sm text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3 whitespace-pre-line"></div>
-      </div>
-
-      <div>
-        <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1">Scope &amp; Deliverables</div>
-        <div id="scope-modal-body" class="text-sm text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 min-h-[96px] whitespace-pre-line"></div>
-      </div>
-
-      <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
-        <div id="scope-modal-est" class="text-xs text-slate-500 dark:text-slate-400"></div>
-        <div class="flex items-center gap-2">
-          <button id="scope-modal-edit-btn" class="hidden px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Edit Scope &amp; Score</button>
-          <button onclick="closeScopeModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold">Close</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- INVOICE DETAIL MODAL -->
-  <div id="invoice-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeInvoiceModal()">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
-      <div class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div>
-          <div class="flex items-center gap-2.5">
-            <h3 id="inv-modal-title" class="text-lg font-bold text-slate-900 dark:text-white font-mono">Invoice #—</h3>
-            <span id="inv-modal-status" class="px-2.5 py-0.5 rounded-full text-[11px] uppercase border"></span>
-          </div>
-          <p id="inv-modal-dates" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
-        </div>
-        <button onclick="closeInvoiceModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1">&times;</button>
-      </div>
-
-      <div class="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 dark:text-slate-400">
-              <th class="py-2.5 px-3">Item / Description</th>
-              <th class="py-2.5 px-3 text-right">Qty</th>
-              <th class="py-2.5 px-3 text-right">Rate</th>
-              <th class="py-2.5 px-3 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody id="inv-modal-lines" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
-        </table>
-      </div>
-
-      <div id="inv-modal-notes-wrap" class="hidden bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line"></div>
-
-      <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-        <div class="space-y-0.5">
-          <div class="text-xs text-slate-500 dark:text-slate-400">Invoice Total: <span id="inv-modal-total" class="font-semibold text-slate-800 dark:text-slate-200"></span></div>
-          <div class="text-sm font-bold text-slate-900 dark:text-white">Balance Due: <span id="inv-modal-due"></span></div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button onclick="closeInvoiceModal()" class="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold">Close</button>
-          <a id="inv-modal-pay-btn" href="#" target="_blank" rel="noopener" class="hidden px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm">Pay Now in FreshBooks &rarr;</a>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <script>
-    function openScopeModal(projectId) {
-      const p = (STATE?.projects || []).find(item => Number(item.id) === Number(projectId));
-      if (!p) return;
-      document.getElementById('scope-modal-code').textContent = `${p.code} • ${p.entity}`;
-      document.getElementById('scope-modal-title').textContent = p.title;
-      document.getElementById('scope-modal-meta').textContent = `Requested by ${p.requested_by} • Status: ${p.status.replace('_', ' ')}`;
-      document.getElementById('scope-modal-goal').textContent = p.problem_goal || '—';
-      const bodyEl = document.getElementById('scope-modal-body');
-      if (p.scope_details && p.scope_details.trim()) {
-        bodyEl.textContent = p.scope_details.trim();
-        bodyEl.classList.remove('italic', 'text-slate-400');
-      } else {
-        bodyEl.textContent = 'No detailed scope or deliverables documented yet.';
-        bodyEl.classList.add('italic', 'text-slate-400');
-      }
-      const rate = Number(p.hourly_rate || STATE?.settings?.default_rate_usd || 125);
-      const estTotal = Number(p.est_hours || 0) * rate;
-      document.getElementById('scope-modal-est').textContent = `Logged: ${p.logged_hours}h / Est: ${p.est_hours}h @ ${fmtMoney(rate)}/hr (${fmtMoney(estTotal)} est.)`;
-
-      const editBtn = document.getElementById('scope-modal-edit-btn');
-      if (p.status === 'pending_approval' && (ROLE === 'client' || ROLE === 'admin')) {
-          actions += `<button onclick="approveProject(${Number(p.id)}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold mr-1">Approve Scope</button>`;
-        }
-      if (ROLE === 'admin') {
-        editBtn.classList.remove('hidden');
-        editBtn.onclick = () => { closeScopeModal(); openScoreModal(p); };
-      } else {
-        editBtn.classList.add('hidden');
-      }
-      document.getElementById('scope-modal').classList.remove('hidden');
-    }
-
-    function closeScopeModal() {
-      document.getElementById('scope-modal').classList.add('hidden');
-    }
-
-    function openInvoiceModal(invOrId) {
-      const inv = typeof invOrId === 'object' ? invOrId : (STATE?.invoices || []).find(i => Number(i.id) === Number(invOrId));
-      if (!inv) return;
-      document.getElementById('inv-modal-title').textContent = `Invoice #${inv.invoice_number}`;
-      const stEl = document.getElementById('inv-modal-status');
-      const colors = {
-        overdue: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800',
-        sent: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800',
-        partial: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800',
-        draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700',
-        paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-      };
-      stEl.className = `px-2.5 py-0.5 rounded-full text-[11px] uppercase border ${colors[inv.status] || colors.draft}`;
-      stEl.textContent = inv.status;
-      document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}`;
-
-      let lines = [];
-      try { lines = JSON.parse(inv.lines_json || '[]'); } catch (e) { lines = []; }
-      const linesTbody = document.getElementById('inv-modal-lines');
-      linesTbody.innerHTML = lines.length ? lines.map(ln => `
-        <tr>
-          <td class="py-2.5 px-3">
-            <div class="font-medium text-slate-900 dark:text-white">${escapeHtml(ln.name || 'Service')}</div>
-            ${ln.description ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 whitespace-pre-line">${escapeHtml(ln.description)}</div>` : ''}
-          </td>
-          <td class="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">${ln.qty}</td>
-          <td class="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">${fmtMoney(ln.rate)}</td>
-          <td class="py-2.5 px-3 text-right font-semibold text-slate-900 dark:text-white">${fmtMoney(ln.total)}</td>
-        </tr>
-      `).join('') : '<tr><td colspan="4" class="py-4 text-center text-slate-500">No line item breakdown cached for this invoice.</td></tr>';
-
-      const notesWrap = document.getElementById('inv-modal-notes-wrap');
-      if (inv.notes && inv.notes.trim()) {
-        notesWrap.textContent = inv.notes.trim();
-        notesWrap.classList.remove('hidden');
-      } else {
-        notesWrap.classList.add('hidden');
-      }
-
-      document.getElementById('inv-modal-total').textContent = fmtMoney(inv.amount);
-      document.getElementById('inv-modal-due').textContent = fmtMoney(inv.outstanding);
-
-      const payBtn = document.getElementById('inv-modal-pay-btn');
-      if (inv.payment_url && Number(inv.outstanding) > 0) {
-        payBtn.href = inv.payment_url;
-        payBtn.classList.remove('hidden');
-      } else {
-        payBtn.classList.add('hidden');
-      }
-
-      document.getElementById('invoice-modal').classList.remove('hidden');
-    }
-
-    function closeInvoiceModal() {
-      document.getElementById('invoice-modal').classList.add('hidden');
-    }
     tailwind.config = { darkMode: 'class' };
     (function () {
       const saved = localStorage.getItem('kds_theme');
@@ -271,7 +104,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const res = await fetch('/auth_google.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ require_client_approval: document.querySelector('#intake-form [name=\"require_client_approval\"]')?.checked ? 1 : 0, credential: response.credential })
+        body: JSON.stringify({ credential: response.credential })
       });
       const data = await res.json();
       if (data.ok) {
@@ -348,7 +181,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <!-- NAVIGATION TABS -->
     <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
-      <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
@@ -356,39 +188,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Admin & Access Control</button>
       <?php endif; ?>
     </div>
-
-    <!-- TAB: INVOICES -->
-    <section id="tab-invoices" class="hidden space-y-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
-        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min • <span id="last-sync-label">Last updated: —</span></p>
-          </div>
-          <div class="flex items-center gap-3">
-            <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
-            <button id="sync-now-btn" onclick="triggerFreshBooksSync()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors">
-              <svg id="sync-now-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-              <span id="sync-now-text">Sync Now</span>
-            </button>
-          </div>
-        </div>
-        <table class="w-full text-left border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50">
-              <th class="py-3 px-4">Invoice #</th>
-              <th class="py-3 px-3">Status</th>
-              <th class="py-3 px-3">Issue Date</th>
-              <th class="py-3 px-3">Due Date</th>
-              <th class="py-3 px-3">Total</th>
-              <th class="py-3 px-3">Balance Due</th>
-              <th class="py-3 px-4 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody id="invoices-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70"></tbody>
-        </table>
-      </div>
-    </section>
 
     <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
@@ -442,12 +241,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
         <div>
           <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Business Goal / Problem Solved *</label>
-          <textarea name="problem_goal" rows="2" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
-        </div>
-
-        <div>
-          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Project Scope &amp; Deliverables</label>
-          <textarea name="scope_details" rows="4" placeholder="List specific deliverables, systems touched, acceptance criteria, and any out-of-scope boundaries..." class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
+          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -498,13 +292,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
 
         <div class="pt-2 flex justify-end">
-          <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-          <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input type="checkbox" name="require_client_approval" value="1" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-indigo-600" />
-            <span>Require client approval before starting (queues as <strong>Awaiting Approval</strong>)</span>
-          </label>
           <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">Submit to Queue</button>
-        </div>
         </div>
       </form>
     </section>
@@ -517,11 +305,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
           <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
-        </div>
-
-        <div>
-          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Default Hourly Rate (USD)</label>
-          <input type="number" step="5" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
         <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Billing Notification Email</label>
@@ -600,15 +383,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Est. Hours</label>
           <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
-
-        <div>
-          <label class="block text-slate-500 dark:text-slate-400 mb-1">Hourly Rate (USD)</label>
-          <input type="number" step="5" id="sc-rate" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Project Scope &amp; Deliverables</label>
-        <textarea id="sc-scope" rows="4" placeholder="Define deliverables, acceptance criteria, and exclusions..." class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-xs text-slate-900 dark:text-white"></textarea>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeScoreModal()" class="px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">Cancel</button>
@@ -640,7 +414,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function switchTab(name) {
-      ['queue', 'invoices', 'intake', 'admin'].forEach(t => {
+      ['queue', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) sec.classList.toggle('hidden', t !== name);
@@ -662,7 +436,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function renderDashboard() {
-      const { settings, unbilled_wip, projects, invoices = [], users } = STATE;
+      const { settings, unbilled_wip, projects, users } = STATE;
       const cap = settings.wip_cap_usd;
       const headroom = cap - unbilled_wip;
       const capReached = unbilled_wip >= cap;
@@ -694,8 +468,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       tbody.innerHTML = projects.map(p => {
         const badgeColors = {
           intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
-        pending_approval: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-        non_billable: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700',
           active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
           backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
           waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
@@ -708,63 +480,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
 
         let actions = '';
-        const openInvoices = invoices.filter(i => ['overdue', 'sent', 'partial'].includes(i.status));
-      const totalDue = openInvoices.reduce((acc, i) => acc + Number(i.outstanding || 0), 0);
-      const badgeEl = document.getElementById('invoices-tab-badge');
-      if (badgeEl) {
-        badgeEl.textContent = openInvoices.length;
-        badgeEl.className = openInvoices.some(i => i.status === 'overdue')
-          ? 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-600 text-white'
-          : 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
-      }
-      const sumEl = document.getElementById('invoices-summary');
-      if (sumEl) {
-        sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)`;
-      }
-      const syncLbl = document.getElementById('last-sync-label');
-      if (syncLbl) {
-        if (settings.last_fb_sync) {
-          const dt = new Date(settings.last_fb_sync.replace(' ', 'T') + 'Z');
-          syncLbl.textContent = isNaN(dt) ? `Last updated: ${settings.last_fb_sync} UTC` : `Last updated: ${dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
-        } else {
-          syncLbl.textContent = 'Last updated: Pending first sync';
-        }
-      }
-      const invTbody = document.getElementById('invoices-tbody');
-      if (invTbody) {
-        const invColors = {
-          overdue: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800',
-          sent: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800',
-          partial: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800',
-          draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700',
-          paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-        };
-        invTbody.innerHTML = invoices.length ? invoices.map(inv => `
-          <tr onclick="openInvoiceModal(${Number(inv.id)})" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-            <td class="py-3 px-4 font-mono font-semibold text-indigo-600 dark:text-indigo-400">#${escapeHtml(inv.invoice_number)}</td>
-            <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] uppercase border ${invColors[inv.status] || invColors.draft}">${escapeHtml(inv.status)}</span></td>
-            <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
-            <td class="py-3 px-3 text-xs ${inv.status === 'overdue' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-600 dark:text-slate-400'}">${escapeHtml(inv.due_date || '—')}</td>
-            <td class="py-3 px-3 text-slate-700 dark:text-slate-300">${fmtMoney(inv.amount)}</td>
-            <td class="py-3 px-3 font-semibold ${Number(inv.outstanding) > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}">${fmtMoney(inv.outstanding)}</td>
-            <td class="py-3 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
-              <button onclick="openInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-medium mr-1">View</button>
-              ${inv.payment_url && Number(inv.outstanding) > 0 ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Pay</a>` : ''}
-            </td>
-          </tr>
-        `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-500">No invoices synced yet.</td></tr>';
-      }
-
-      if (ROLE === 'admin') {
+        if (ROLE === 'admin') {
           actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
-          if (p.status === 'non_billable') {
-            actions += `<button onclick="revertBillable(${Number(p.id)}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
-          } else if (p.status !== 'billed') {
-            actions += `<button onclick="setStatus(${Number(p.id)}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
-          }
           if (p.status === 'active') {
             actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Mark Billed</button>`;
           }
         } else if (p.deposit_status === 'required' && p.status !== 'active') {
           actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
@@ -773,18 +493,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
-              <button type="button" onclick="openScopeModal(${Number(p.id)})" class="text-left font-medium text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-                <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}
-              </button>
+              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
               <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
-              <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                <span>Requested by ${escapeHtml(p.requested_by)}</span>
-                <button type="button" onclick="openScopeModal(${Number(p.id)})" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">${p.scope_details && p.scope_details.trim() ? 'View Scope' : '+ Scope'}</button>
-              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Requested by ${escapeHtml(p.requested_by)}</div>
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
-              <span class="px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}" style="white-space: nowrap;">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${p.status.replace('_', ' ')}</span>
               ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
               ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
@@ -798,7 +513,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       if (ROLE === 'admin') {
         document.getElementById('admin-wip-cap').value = settings.wip_cap_usd;
-        document.getElementById('admin-default-rate').value = settings.default_rate_usd;
         document.getElementById('admin-billing-email').value = settings.billing_notify_email;
         document.getElementById('admin-overdue-lock').checked = settings.overdue_lock;
 
@@ -849,8 +563,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('sc-cx').value  = p.score_cx || 2;
       document.getElementById('sc-upt').value = p.score_uptime || 2;
       document.getElementById('sc-hours').value = p.est_hours || 4;
-      document.getElementById('sc-scope').value = p.scope_details || '';
-      document.getElementById('sc-rate').value = p.hourly_rate || STATE?.settings?.default_rate_usd || 125;
       document.getElementById('score-modal').classList.remove('hidden');
     }
     function closeScoreModal() { document.getElementById('score-modal').classList.add('hidden'); }
@@ -863,10 +575,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         score_savings: document.getElementById('sc-sav').value,
         score_cx: document.getElementById('sc-cx').value,
         score_uptime: document.getElementById('sc-upt').value,
-        est_hours: document.getElementById('sc-hours').value,
-        scope_details: document.getElementById('sc-scope').value,
-        hourly_rate: document.getElementById('sc-rate').value,
-        hourly_rate: document.getElementById('sc-rate').value
+        est_hours: document.getElementById('sc-hours').value
       };
       const res = await fetch('/api.php?action=score_project', {
         method: 'POST',
@@ -898,57 +607,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       loadDashboard();
     }
 
-    async function revertBillable(id, code) {
-      if (!confirm(`Revert ${code} back to a billable project and sync with FreshBooks?`)) return;
-      const res = await fetch('/api.php?action=revert_billable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const data = await res.json();
-      if (data.ok) loadDashboard();
-      else alert(data.error || 'Failed to revert project');
-    }
-
-    async function approveProject(id, code) {
-      if (!confirm(`Approve scope and estimated budget for ${code}?`)) return;
-      const res = await fetch('/api.php?action=approve_project', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const data = await res.json();
-      if (data.ok) loadDashboard();
-      else alert(data.error || 'Failed to approve project');
-    }
-
     async function approveDeposit(id) {
       if (!confirm('Confirm 50% upfront deposit authorization to move this project into the active queue?')) return;
       await setStatus(id, 'active', 'paid');
-    }
-
-    async function triggerFreshBooksSync() {
-      const btn = document.getElementById('sync-now-btn');
-      const icon = document.getElementById('sync-now-icon');
-      const label = document.getElementById('sync-now-text');
-      if (btn) btn.disabled = true;
-      if (icon) icon.classList.add('animate-spin');
-      if (label) label.textContent = 'Syncing...';
-      try {
-        const res = await fetch('/api.php?action=sync_freshbooks', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          alert(data.error || 'FreshBooks sync failed.');
-        } else {
-          await loadDashboard();
-        }
-      } catch (e) {
-        alert('Network error while syncing with FreshBooks.');
-      } finally {
-        if (btn) btn.disabled = false;
-        if (icon) icon.classList.remove('animate-spin');
-        if (label) label.textContent = 'Sync Now';
-      }
     }
 
     async function saveSettings() {
@@ -957,7 +618,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           wip_cap_usd: document.getElementById('admin-wip-cap').value,
-          default_rate_usd: document.getElementById('admin-default-rate').value,
           billing_notify_email: document.getElementById('admin-billing-email').value,
           overdue_lock: document.getElementById('admin-overdue-lock').checked
         })
