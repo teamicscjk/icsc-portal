@@ -162,6 +162,9 @@ try {
         $estHours = max(0, (float)($data['est_hours'] ?? 0));
 
         $settings = get_settings_map($db);
+        $hourlyRate = isset($data['hourly_rate']) && $data['hourly_rate'] !== ''
+            ? max(0, (float)$data['hourly_rate'])
+            : (float)($settings['default_rate_usd'] ?? 125.00);
         $threshold = (int)($settings['active_score_threshold'] ?? 15);
         $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
 
@@ -171,7 +174,7 @@ try {
         $stmt = $db->prepare('
             UPDATE projects
             SET score_revenue = :rev, score_speed = :spd, score_savings = :sav, score_cx = :cx, score_uptime = :upt,
-                est_hours = :hours, status = :status, deposit_status = :dep, updated_at = datetime("now")
+                est_hours = :hours, hourly_rate = :rate, status = :status, deposit_status = :dep, updated_at = datetime("now")
             WHERE id = :id
         ');
         $stmt->execute([
@@ -247,6 +250,9 @@ try {
 
         if (isset($data['wip_cap_usd'])) {
             $upd->execute([':k' => 'wip_cap_usd', ':v' => number_format((float)$data['wip_cap_usd'], 2, '.', '')]);
+        }
+        if (isset($data['default_rate_usd'])) {
+            $upd->execute([':k' => 'default_rate_usd', ':v' => number_format(max(0, (float)$data['default_rate_usd']), 2, '.', '')]);
         }
         if (isset($data['overdue_lock'])) {
             $upd->execute([':k' => 'overdue_lock', ':v' => $data['overdue_lock'] ? '1' : '0']);
