@@ -6,34 +6,46 @@ $googleClientId = $ENV['GOOGLE_CLIENT_ID'] ?? '';
 $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ICSC / Three Lanterns — Project ROI & WIP Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+    (function () {
+      const saved = localStorage.getItem('kds_theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = saved ? saved === 'dark' : prefersDark;
+      document.documentElement.classList.toggle('dark', isDark);
+    })();
+  </script>
   <?php if ($googleClientId !== ''): ?>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <?php endif; ?>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen font-sans antialiased transition-colors duration-150">
 
 <?php if (!$user): ?>
-  <div class="min-h-screen flex items-center justify-center p-6">
-    <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+  <!-- GOOGLE WORKSPACE SSO LOGIN VIEW -->
+  <div class="min-h-screen flex items-center justify-center p-6 relative">
+    <button onclick="toggleTheme()" type="button" title="Toggle dark/light mode" class="theme-toggle-btn absolute top-5 right-5 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-sm"></button>
+
+    <div class="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-xl dark:shadow-2xl">
       <div class="flex items-center gap-3 mb-6">
         <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white">KDS</div>
         <div>
-          <h1 class="text-lg font-semibold text-white">Project ROI & WIP Portal</h1>
-          <p class="text-xs text-slate-400">ICSC &bull; Three Lanterns &bull; Kosakowski Design Services</p>
+          <h1 class="text-lg font-semibold text-slate-900 dark:text-white">Project ROI & WIP Portal</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">ICSC &bull; Three Lanterns &bull; Kosakowski Design Services</p>
         </div>
       </div>
 
-      <p class="text-sm text-slate-300 mb-6 leading-relaxed">
+      <p class="text-sm text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
         Sign in with your authorized <strong>Google Workspace</strong> account to submit project requests, view ROI scores, and track active Work-in-Progress guardrails.
       </p>
 
-      <div id="login-error" class="hidden mb-4 p-3 rounded-lg bg-rose-950/80 border border-rose-800 text-rose-200 text-xs"></div>
+      <div id="login-error" class="hidden mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs"></div>
 
       <?php if ($googleClientId !== '' && !str_starts_with($googleClientId, 'your-')): ?>
         <div class="flex justify-center py-2">
@@ -47,26 +59,26 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <div class="g_id_signin"
                data-type="standard"
                data-shape="rectangular"
-               data-theme="filled_black"
+               data-theme="outline"
                data-text="signin_with"
                data-size="large"
                data-logo_alignment="left">
           </div>
         </div>
       <?php else: ?>
-        <div class="p-3 rounded-lg bg-amber-950/60 border border-amber-800 text-amber-200 text-xs mb-4">
+        <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs mb-4">
           Set <code>GOOGLE_CLIENT_ID</code> in <code>.env</code> to enable Google Workspace SSO.
         </div>
       <?php endif; ?>
 
       <?php if ($allowDevLogin): ?>
-        <div class="mt-6 pt-5 border-t border-slate-800">
+        <div class="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
           <p class="text-[11px] uppercase tracking-wider text-slate-500 mb-2">Local Dev Quick Sign-In (ALLOW_DEV_LOGIN=1)</p>
           <div class="grid grid-cols-2 gap-2">
-            <button onclick="devLogin('jonathan@kos-designs.com')" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Jonathan (Admin)</button>
-            <button onclick="devLogin('curtis.davis@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Curtis (Client)</button>
-            <button onclick="devLogin('kyle.mcnulty@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Kyle (Client)</button>
-            <button onclick="devLogin('billing@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Billing</button>
+            <button onclick="devLogin('jonathan@kos-designs.com')" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Jonathan (Admin)</button>
+            <button onclick="devLogin('curtis.davis@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium">Curtis (Client)</button>
+            <button onclick="devLogin('kyle.mcnulty@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium">Kyle (Client)</button>
+            <button onclick="devLogin('billing@team-icsc.com')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium">Billing</button>
           </div>
         </div>
       <?php endif; ?>
@@ -74,6 +86,20 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </div>
 
   <script>
+    function renderThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const svg = isDark
+        ? '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+        : '<svg class="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      document.querySelectorAll('.theme-toggle-btn').forEach(btn => { btn.innerHTML = svg; });
+    }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('kds_theme', isDark ? 'dark' : 'light');
+      renderThemeIcons();
+    }
+    renderThemeIcons();
+
     async function handleGoogleCredential(response) {
       const res = await fetch('/auth_google.php', {
         method: 'POST',
@@ -102,67 +128,73 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </script>
 
 <?php else: ?>
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+  <!-- AUTHENTICATED PORTAL -->
+  <header class="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm">KDS</div>
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm text-white">KDS</div>
         <div>
-          <h1 class="text-base font-semibold text-white">ICSC / Three Lanterns — Project ROI & WIP Tracker</h1>
-          <p class="text-xs text-slate-400">1–3 Weighted Value Filter (15+ pts = Active Queue) &bull; FreshBooks Synced</p>
+          <h1 class="text-base font-semibold text-slate-900 dark:text-white">ICSC / Three Lanterns — Project ROI & WIP Tracker</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">1–3 Weighted Value Filter (15+ pts = Active Queue) &bull; FreshBooks Synced</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
-        <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 border border-slate-700 text-slate-200">
+      <div class="flex items-center gap-2.5">
+        <button onclick="toggleTheme()" type="button" title="Toggle dark/light mode" class="theme-toggle-btn p-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"></button>
+        <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
           <?= htmlspecialchars($user['name']) ?>
-          <span class="ml-1 text-indigo-400 uppercase text-[10px] font-bold">(<?= htmlspecialchars($user['role']) ?>)</span>
+          <span class="ml-1 text-indigo-600 dark:text-indigo-400 uppercase text-[10px] font-bold">(<?= htmlspecialchars($user['role']) ?>)</span>
         </span>
-        <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Sign Out</button>
+        <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">Sign Out</button>
       </div>
     </div>
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- OVERDUE / WIP ALERT BANNER -->
     <div id="guardrail-banner" class="hidden p-4 rounded-xl border text-sm font-medium"></div>
 
+    <!-- TOP KPI CARDS -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400 uppercase tracking-wider">Unbilled WIP</p>
-        <p id="kpi-wip" class="text-2xl font-bold text-white mt-1">$0.00</p>
-        <p id="kpi-wip-sub" class="text-xs text-slate-400 mt-1">Loading...</p>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Unbilled WIP</p>
+        <p id="kpi-wip" class="text-2xl font-bold text-slate-900 dark:text-white mt-1">$0.00</p>
+        <p id="kpi-wip-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Loading...</p>
       </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400 uppercase tracking-wider">WIP Guardrail Cap</p>
-        <p id="kpi-cap" class="text-2xl font-bold text-indigo-400 mt-1">$2,000.00</p>
-        <p id="kpi-headroom" class="text-xs text-slate-400 mt-1">Headroom: $0.00</p>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">WIP Guardrail Cap</p>
+        <p id="kpi-cap" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">$2,000.00</p>
+        <p id="kpi-headroom" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Headroom: $0.00</p>
       </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400 uppercase tracking-wider">Active High-ROI Queue</p>
-        <p id="kpi-active" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
-        <p class="text-xs text-slate-400 mt-1">Score &ge; 15 / 21 pts</p>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active High-ROI Queue</p>
+        <p id="kpi-active" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Score &ge; 15 / 21 pts</p>
       </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400 uppercase tracking-wider">Backlog / Deposit Gate</p>
-        <p id="kpi-backlog" class="text-2xl font-bold text-amber-400 mt-1">0</p>
-        <p class="text-xs text-slate-400 mt-1">Score &lt; 15 pts (50% deposit unlocks)</p>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Backlog / Deposit Gate</p>
+        <p id="kpi-backlog" class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">0</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Score &lt; 15 pts (50% deposit unlocks)</p>
       </div>
     </section>
 
-    <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+    <!-- NAVIGATION TABS -->
+    <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
-      <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800">+ Submit Request</button>
+      <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
       <?php if ($user['role'] === 'admin'): ?>
-      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800">Admin & Access Control</button>
+      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Admin & Access Control</button>
       <?php endif; ?>
     </div>
 
+    <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
         <table class="w-full text-left border-collapse text-sm">
           <thead>
-            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 bg-slate-950/50">
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50">
               <th class="py-3 px-4">Project</th>
               <th class="py-3 px-3">Entity</th>
               <th class="py-3 px-3">Status</th>
@@ -172,32 +204,34 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <th class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody id="projects-tbody" class="divide-y divide-slate-800/80"></tbody>
+          <tbody id="projects-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/80"></tbody>
         </table>
       </div>
 
-      <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 grid grid-cols-1 md:grid-cols-5 gap-3">
-        <div><strong class="text-slate-200">Revenue & Retention (2x):</strong> 1=None, 2=Indirect, 3=New MRR / Stops Churn</div>
-        <div><strong class="text-slate-200">Speed to ROI (2x):</strong> 1=3+ mos, 2=30–90d, 3=&le;30 days</div>
-        <div><strong class="text-slate-200">Cost Savings (1x):</strong> 1=Minor, 2=Saves admin hrs, 3=Cuts license/fee</div>
-        <div><strong class="text-slate-200">Customer CX (1x):</strong> 1=Internal, 2=Polish, 3=Cuts support tickets</div>
-        <div><strong class="text-slate-200">Uptime/Risk (1x):</strong> 1=Low risk, 2=Minor bug, 3=Prevents outage/block</div>
+      <!-- 1-3 SCORING LEGEND -->
+      <div class="bg-white/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 grid grid-cols-1 md:grid-cols-5 gap-3">
+        <div><strong class="text-slate-900 dark:text-slate-200">Revenue & Retention (2x):</strong> 1=None, 2=Indirect, 3=New MRR / Stops Churn</div>
+        <div><strong class="text-slate-900 dark:text-slate-200">Speed to ROI (2x):</strong> 1=3+ mos, 2=30–90d, 3=&le;30 days</div>
+        <div><strong class="text-slate-900 dark:text-slate-200">Cost Savings (1x):</strong> 1=Minor, 2=Saves admin hrs, 3=Cuts license/fee</div>
+        <div><strong class="text-slate-900 dark:text-slate-200">Customer CX (1x):</strong> 1=Internal, 2=Polish, 3=Cuts support tickets</div>
+        <div><strong class="text-slate-900 dark:text-slate-200">Uptime/Risk (1x):</strong> 1=Low risk, 2=Minor bug, 3=Prevents outage/block</div>
       </div>
     </section>
 
-    <section id="tab-intake" class="hidden max-w-2xl bg-slate-900 border border-slate-800 rounded-xl p-6">
-      <h2 class="text-base font-semibold text-white mb-1">Submit New Project / Task Request</h2>
-      <p class="text-xs text-slate-400 mb-5">All requests are scored on the 1–3 ROI matrix (21 pts max). Items scoring 15+ enter the active sprint queue; items under 15 enter the backlog or can be fast-tracked with a 50% deposit.</p>
+    <!-- TAB 2: SUBMIT NEW REQUEST -->
+    <section id="tab-intake" class="hidden max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm dark:shadow-none">
+      <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-1">Submit New Project / Task Request</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">All requests are scored on the 1–3 ROI matrix (21 pts max). Items scoring 15+ enter the active sprint queue; items under 15 enter the backlog or can be fast-tracked with a 50% deposit.</p>
 
       <form id="intake-form" class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="sm:col-span-2">
-            <label class="block text-xs text-slate-300 mb-1">Project / Task Title *</label>
-            <input type="text" name="title" required placeholder="e.g., Automated Splynx Past-Due SMS Reminder" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Project / Task Title *</label>
+            <input type="text" name="title" required placeholder="e.g., Automated Splynx Past-Due SMS Reminder" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">Entity / Domain</label>
-            <select name="entity" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Entity / Domain</label>
+            <select name="entity" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white">
               <option value="ICSC">ICSC</option>
               <option value="Three Lanterns">Three Lanterns</option>
               <option value="Both">Both</option>
@@ -206,54 +240,54 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
 
         <div>
-          <label class="block text-xs text-slate-300 mb-1">Business Goal / Problem Solved *</label>
-          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></textarea>
+          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Business Goal / Problem Solved *</label>
+          <textarea name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <div>
-            <label class="block text-xs text-slate-300 mb-1">1. Revenue & Retention (2x weight)</label>
-            <select name="score_revenue" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">1. Revenue & Retention (2x weight)</label>
+            <select name="score_revenue" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
               <option value="3">3 — High: Direct MRR, overage capture, or stops churn</option>
               <option value="2">2 — Moderate: Supports retention / upsell</option>
               <option value="1">1 — Low: No direct billing impact</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">2. Speed to ROI (2x weight)</label>
-            <select name="score_speed" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">2. Speed to ROI (2x weight)</label>
+            <select name="score_speed" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
               <option value="3">3 — Immediate: Pays off within 30 days</option>
               <option value="2">2 — Moderate: 30–90 days</option>
               <option value="1">1 — Long-term: 3+ months</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">3. Hard Cost Savings (1x weight)</label>
-            <select name="score_savings" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">3. Hard Cost Savings (1x weight)</label>
+            <select name="score_savings" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
               <option value="2">2 — Moderate: Saves recurring admin hours</option>
               <option value="3">3 — High: Eliminates license/carrier fee</option>
               <option value="1">1 — Low: Negligible savings</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">4. Customer Support / CX (1x weight)</label>
-            <select name="score_cx" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">4. Customer Support / CX (1x weight)</label>
+            <select name="score_cx" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
               <option value="2">2 — Moderate: Improves portal/onboarding flow</option>
               <option value="3">3 — High: Eliminates recurring support tickets</option>
               <option value="1">1 — Low: Internal convenience only</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">5. Uptime & Compliance (1x weight)</label>
-            <select name="score_uptime" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">5. Uptime & Compliance (1x weight)</label>
+            <select name="score_uptime" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
               <option value="2">2 — Moderate: Prevents minor bugs/cleanup</option>
               <option value="3">3 — High: Prevents outage, security, or 10DLC block</option>
               <option value="1">1 — Low: Cosmetic / low risk</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">Estimated Hours (Optional)</label>
-            <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+            <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
+            <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           </div>
         </div>
 
@@ -263,35 +297,36 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       </form>
     </section>
 
+    <!-- TAB 3: ADMIN & ACCESS CONTROL -->
     <?php if ($user['role'] === 'admin'): ?>
     <section id="tab-admin" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-        <h2 class="text-base font-semibold text-white">WIP Guardrails & Billing</h2>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white">WIP Guardrails & Billing</h2>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
-          <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
+          <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Billing Notification Email</label>
-          <input type="email" id="admin-billing-email" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Billing Notification Email</label>
+          <input type="email" id="admin-billing-email" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
-        <label class="flex items-center gap-2 text-xs text-slate-300 pt-1">
-          <input type="checkbox" id="admin-overdue-lock" class="rounded bg-slate-950 border-slate-700" />
+        <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1">
+          <input type="checkbox" id="admin-overdue-lock" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700" />
           Lock new feature work (FreshBooks Overdue Invoice)
         </label>
         <button onclick="saveSettings()" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save Guardrail Settings</button>
       </div>
 
-      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
         <div>
-          <h2 class="text-base font-semibold text-white">Google Workspace SSO Access Control</h2>
-          <p class="text-xs text-slate-400">Only active email addresses listed below can sign in via Google SSO.</p>
+          <h2 class="text-base font-semibold text-slate-900 dark:text-white">Google Workspace SSO Access Control</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Only active email addresses listed below can sign in via Google SSO.</p>
         </div>
 
         <form id="user-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-          <input type="email" name="email" required placeholder="user@team-icsc.com" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
-          <input type="text" name="name" required placeholder="Full Name" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
-          <select name="role" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+          <input type="email" name="email" required placeholder="user@team-icsc.com" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+          <input type="text" name="name" required placeholder="Full Name" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+          <select name="role" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
             <option value="client">Client (Submit & View)</option>
             <option value="billing">Billing (Invoices & Deposits)</option>
             <option value="admin">Admin (Full Control)</option>
@@ -302,7 +337,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs border-collapse">
             <thead>
-              <tr class="border-b border-slate-800 text-slate-400 uppercase">
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase">
                 <th class="py-2 px-2">Name</th>
                 <th class="py-2 px-2">Email</th>
                 <th class="py-2 px-2">Role</th>
@@ -310,7 +345,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 <th class="py-2 px-2 text-right">Toggle</th>
               </tr>
             </thead>
-            <tbody id="users-tbody" class="divide-y divide-slate-800"></tbody>
+            <tbody id="users-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
           </table>
         </div>
       </div>
@@ -318,38 +353,39 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <?php endif; ?>
   </main>
 
+  <!-- ADMIN SCORING MODAL -->
   <div id="score-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4">
-      <h3 id="score-modal-title" class="text-base font-semibold text-white">Score Project</h3>
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <h3 id="score-modal-title" class="text-base font-semibold text-slate-900 dark:text-white">Score Project</h3>
       <input type="hidden" id="score-id" />
       <div class="grid grid-cols-2 gap-3 text-xs">
         <div>
-          <label class="block text-slate-400 mb-1">Revenue & Retention (2x)</label>
-          <select id="sc-rev" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Revenue & Retention (2x)</label>
+          <select id="sc-rev" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Speed to ROI (2x)</label>
-          <select id="sc-spd" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Speed to ROI (2x)</label>
+          <select id="sc-spd" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Hard Cost Savings (1x)</label>
-          <select id="sc-sav" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Hard Cost Savings (1x)</label>
+          <select id="sc-sav" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Customer CX (1x)</label>
-          <select id="sc-cx" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Customer CX (1x)</label>
+          <select id="sc-cx" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Uptime & Compliance (1x)</label>
-          <select id="sc-upt" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Uptime & Compliance (1x)</label>
+          <select id="sc-upt" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Est. Hours</label>
-          <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-950 border border-slate-700 p-2 text-white" />
+          <label class="block text-slate-500 dark:text-slate-400 mb-1">Est. Hours</label>
+          <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeScoreModal()" class="px-3 py-1.5 rounded bg-slate-800 text-xs">Cancel</button>
+        <button onclick="closeScoreModal()" class="px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">Cancel</button>
         <button onclick="submitScore()" class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save Score & Route</button>
       </div>
     </div>
@@ -358,6 +394,20 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <script>
     const ROLE = <?= json_encode($user['role']) ?>;
     let STATE = null;
+
+    function renderThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const svg = isDark
+        ? '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+        : '<svg class="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      document.querySelectorAll('.theme-toggle-btn').forEach(btn => { btn.innerHTML = svg; });
+    }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('kds_theme', isDark ? 'dark' : 'light');
+      renderThemeIcons();
+    }
+    renderThemeIcons();
 
     function fmtMoney(n) {
       return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -369,10 +419,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) sec.classList.toggle('hidden', t !== name);
         if (btn) {
-          btn.classList.toggle('bg-indigo-600', t === name);
-          btn.classList.toggle('text-white', t === name);
-          btn.classList.toggle('bg-slate-900', t !== name);
-          btn.classList.toggle('text-slate-300', t !== name);
+          if (t === name) {
+            btn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white';
+          } else {
+            btn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800';
+          }
         }
       });
     }
@@ -402,11 +453,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       const banner = document.getElementById('guardrail-banner');
       if (settings.overdue_lock) {
-        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-rose-950/70 border-rose-800 text-rose-200';
+        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200';
         banner.textContent = 'BILLING HOLD: FreshBooks reports an overdue invoice. New feature work is paused until the balance clears.';
         banner.classList.remove('hidden');
       } else if (capReached) {
-        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-amber-950/70 border-amber-800 text-amber-200';
+        banner.className = 'p-4 rounded-xl border text-sm font-medium bg-amber-50 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200';
         banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(unbilled_wip)} / ${fmtMoney(cap)}): New tasks will queue in Backlog until current WIP is invoiced.`;
         banner.classList.remove('hidden');
       } else {
@@ -416,45 +467,45 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const tbody = document.getElementById('projects-tbody');
       tbody.innerHTML = projects.map(p => {
         const badgeColors = {
-          intake: 'bg-sky-950 text-sky-300 border-sky-800',
-          active: 'bg-emerald-950 text-emerald-300 border-emerald-800',
-          backlog: 'bg-slate-800 text-slate-300 border-slate-700',
-          waiting_deposit: 'bg-amber-950 text-amber-300 border-amber-800',
-          completed: 'bg-purple-950 text-purple-300 border-purple-800',
-          billed: 'bg-slate-900 text-slate-500 border-slate-800'
+          intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+          active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+          backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+          waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+          completed: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+          billed: 'bg-slate-100 dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800'
         };
         const scoreHtml = p.total_score !== null
-          ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-400' : 'text-amber-400'}">${p.total_score} / 21</span>
+          ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${p.total_score} / 21</span>
              <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
           : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
 
         let actions = '';
         if (ROLE === 'admin') {
-          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs mr-1">Score</button>`;
+          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
           if (p.status === 'active') {
-            actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs mr-1">+1h</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-xs">Mark Billed</button>`;
+            actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Mark Billed</button>`;
           }
         } else if (p.deposit_status === 'required' && p.status !== 'active') {
           actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
         }
 
         return `
-          <tr class="hover:bg-slate-800/40">
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
-              <div class="font-medium text-white"><span class="text-xs font-mono text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-              <div class="text-xs text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
+              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md">${escapeHtml(p.problem_goal)}</div>
               <div class="text-[11px] text-slate-500 mt-0.5">Requested by ${escapeHtml(p.requested_by)}</div>
             </td>
-            <td class="py-3.5 px-3 text-xs text-slate-300">${escapeHtml(p.entity)}</td>
+            <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
               <span class="px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${p.status.replace('_', ' ')}</span>
-              ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
-              ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
+              ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
+              ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
             <td class="py-3.5 px-3">${scoreHtml}</td>
-            <td class="py-3.5 px-3 text-xs text-slate-300">${p.logged_hours}h / ${p.est_hours}h</td>
-            <td class="py-3.5 px-3 font-medium text-white">${fmtMoney(p.unbilled_wip)}</td>
+            <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${p.logged_hours}h / ${p.est_hours}h</td>
+            <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">${fmtMoney(p.unbilled_wip)}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
           </tr>
         `;
@@ -468,12 +519,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const uTbody = document.getElementById('users-tbody');
         uTbody.innerHTML = users.map(u => `
           <tr>
-            <td class="py-2 px-2 text-white font-medium">${escapeHtml(u.name)}</td>
-            <td class="py-2 px-2 text-slate-300">${escapeHtml(u.email)}</td>
-            <td class="py-2 px-2 uppercase text-[11px] text-indigo-400 font-semibold">${escapeHtml(u.role)}</td>
-            <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-400">Active</span>' : '<span class="text-rose-400">Revoked</span>'}</td>
+            <td class="py-2 px-2 text-slate-900 dark:text-white font-medium">${escapeHtml(u.name)}</td>
+            <td class="py-2 px-2 text-slate-600 dark:text-slate-300">${escapeHtml(u.email)}</td>
+            <td class="py-2 px-2 uppercase text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">${escapeHtml(u.role)}</td>
+            <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-600 dark:text-emerald-400">Active</span>' : '<span class="text-rose-600 dark:text-rose-400">Revoked</span>'}</td>
             <td class="py-2 px-2 text-right">
-              <button onclick='toggleUser(${JSON.stringify(u)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px]">
+              <button onclick='toggleUser(${JSON.stringify(u)})' class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">
                 ${Number(u.active) ? 'Revoke' : 'Enable'}
               </button>
             </td>
