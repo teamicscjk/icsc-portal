@@ -179,8 +179,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <!-- NAVIGATION TABS -->
-    <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
+      <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
       <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
@@ -192,15 +193,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     <!-- TAB 1: PROJECT QUEUE -->
     <section id="tab-queue" class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 px-1">
-        <div class="flex flex-wrap items-center gap-2">
-          <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400 mr-1">Showing open items</span>
-          <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-0.5 text-xs">
-            <button type="button" onclick="setTypeFilter('all')" id="type-filter-all" class="px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white">All</button>
-            <button type="button" onclick="setTypeFilter('project')" id="type-filter-project" class="px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Projects</button>
-            <button type="button" onclick="setTypeFilter('breakfix')" id="type-filter-breakfix" class="px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix (<span id="breakfix-count">0</span>)</button>
-          </div>
-        </div>
+      <div class="flex items-center justify-between px-1">
+        <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
         <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
           <input type="checkbox" id="toggle-show-archived" onchange="loadDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
           <span>Show Closed / Archived (<span id="archived-count">0</span>)</span>
@@ -230,6 +224,32 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div><strong class="text-slate-900 dark:text-slate-200">Cost Savings (1x):</strong> 1=Minor, 2=Saves admin hrs, 3=Cuts license/fee</div>
         <div><strong class="text-slate-900 dark:text-slate-200">Customer CX (1x):</strong> 1=Internal, 2=Polish, 3=Cuts support tickets</div>
         <div><strong class="text-slate-900 dark:text-slate-200">Uptime/Risk (1x):</strong> 1=Low risk, 2=Minor bug, 3=Prevents outage/block</div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BREAK / FIX & TASKS -->
+    <section id="tab-tasks" class="hidden space-y-4">
+      <div class="flex items-center justify-between px-1">
+        <span id="tasks-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open Break / Fix tasks</span>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+          <input type="checkbox" id="toggle-show-archived-tasks" onchange="renderDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+          <span>Show Closed / Archived (<span id="tasks-archived-count">0</span>)</span>
+        </label>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50">
+              <th class="py-3 px-4">Task</th>
+              <th class="py-3 px-3">Entity</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3">Hours (Logged / Est)</th>
+              <th class="py-3 px-3">Unbilled WIP</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/80"></tbody>
+        </table>
       </div>
     </section>
 
@@ -458,19 +478,6 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <script>
     const ROLE = <?= json_encode($user['role']) ?>;
     let STATE = null;
-    let TYPE_FILTER = 'all';
-
-    function setTypeFilter(filter) {
-      TYPE_FILTER = filter;
-      ['all', 'project', 'breakfix'].forEach(f => {
-        const btn = document.getElementById('type-filter-' + f);
-        if (!btn) return;
-        btn.className = f === filter
-          ? 'px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white'
-          : 'px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
-      });
-      if (STATE) renderDashboard();
-    }
 
     function toggleIntakeType(type) {
       const isBreakfix = type === 'breakfix';
@@ -519,7 +526,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function switchTab(name) {
-      ['queue', 'invoices', 'intake', 'admin'].forEach(t => {
+      ['queue', 'tasks', 'invoices', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) sec.classList.toggle('hidden', t !== name);
@@ -540,6 +547,33 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       renderDashboard();
     }
 
+    function buildRowActions(p, isBreakfix) {
+      let actions = '';
+      if (ROLE === 'admin') {
+        actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
+        if (!isBreakfix) {
+          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
+        }
+        if (p.status === 'active') {
+          actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
+          actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1" title="Log 1 hour">+1h</button>`;
+          actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
+          actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+        } else if (p.status === 'completed') {
+          actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
+        }
+        if (p.status === 'non_billable') {
+          actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
+        } else if (p.status !== 'billed') {
+          actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
+        }
+      } else if (p.deposit_status === 'required' && p.status !== 'active') {
+        actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
+      }
+      return actions;
+    }
+
     function renderDashboard() {
       const { settings, unbilled_wip, projects, users } = STATE;
       const cap = settings.wip_cap_usd;
@@ -551,10 +585,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('kpi-cap').textContent = fmtMoney(cap);
       document.getElementById('kpi-headroom').textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
 
+      const standardProjects = projects.filter(p => (p.request_type || 'project') !== 'breakfix');
+      const breakfixTasks = projects.filter(p => p.request_type === 'breakfix');
+
       const activeProjects = projects.filter(p => p.status === 'active');
       const activeBreakfix = activeProjects.filter(p => p.request_type === 'breakfix').length;
       const activeStandard = activeProjects.length - activeBreakfix;
-      const backlogCount = projects.filter(p => ['backlog', 'waiting_deposit'].includes(p.status)).length;
+      const backlogCount = standardProjects.filter(p => ['backlog', 'waiting_deposit'].includes(p.status)).length;
       document.getElementById('kpi-active').textContent = activeProjects.length;
       const activeSubEl = document.getElementById('kpi-active-sub');
       if (activeSubEl) {
@@ -577,42 +614,16 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         banner.classList.add('hidden');
       }
 
-      const tbody = document.getElementById('projects-tbody');
-      const archivedProjects = projects.filter(p => p.status === 'billed' || p.status === 'non_billable');
-      const archCountEl = document.getElementById('archived-count');
-      if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
-      const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
-      const openProjects = showArchived ? projects : projects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
-      const breakfixCountEl = document.getElementById('breakfix-count');
-      if (breakfixCountEl) breakfixCountEl.textContent = String(openProjects.filter(p => p.request_type === 'breakfix').length);
-      const filterSumEl = document.getElementById('queue-filter-summary');
-      if (filterSumEl) {
-        filterSumEl.textContent = showArchived
-          ? `Showing all ${projects.length} items`
-          : `Showing open items (${archivedProjects.length} closed / archived hidden)`;
-      }
-      const visibleProjects = TYPE_FILTER === 'all'
-        ? openProjects
-        : openProjects.filter(p => (p.request_type || 'project') === TYPE_FILTER);
-      tbody.innerHTML = visibleProjects.map(p => {
-        const badgeColors = {
-          intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
-          active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-          backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
-          waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-          completed: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-          billed: 'bg-slate-100 dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800'
-        };
-        const isBreakfix = p.request_type === 'breakfix';
-        const scoreHtml = isBreakfix && p.total_score === null
-          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Break / Fix</span><div class="text-[10px] text-slate-500 mt-0.5">Priority Bypass</div>`
-          : (p.total_score !== null
-              ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${p.total_score} / 21</span>
-                 <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
-              : `<span class="text-xs text-slate-500 italic">Needs Score</span>`);
+      const badgeColors = {
+        intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+        active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+        backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+        waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+        completed: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+        billed: 'bg-slate-100 dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800'
+      };
 
-        let actions = '';
-        const invList = STATE.invoices || [];
+      const invList = STATE.invoices || [];
       const openInvCount = invList.filter(i => Number(i.outstanding || 0) > 0 && i.status !== 'paid').length;
       const invBadge = document.getElementById('invoices-tab-badge');
       if (invBadge) invBadge.textContent = String(openInvCount || invList.length);
@@ -642,32 +653,31 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No synced FreshBooks invoices found.</td></tr>';
       }
 
-      if (ROLE === 'admin') {
-          actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
-          if (!isBreakfix) {
-            actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
-          }
-          if (p.status === 'active') {
-            actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1">+1h</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
-          } else if (p.status === 'completed') {
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
-            actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
-          }
-          if (p.status === 'non_billable') {
-            actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
-          } else if (p.status !== 'billed') {
-            actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
-          }
-        } else if (p.deposit_status === 'required' && p.status !== 'active') {
-          actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
-        }
-
+      // Render Project Queue (ROI-scored projects only)
+      const tbody = document.getElementById('projects-tbody');
+      const archivedProjects = standardProjects.filter(p => p.status === 'billed' || p.status === 'non_billable');
+      const archCountEl = document.getElementById('archived-count');
+      if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
+      const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
+      const visibleProjects = showArchived
+        ? standardProjects
+        : standardProjects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      const filterSumEl = document.getElementById('queue-filter-summary');
+      if (filterSumEl) {
+        filterSumEl.textContent = showArchived
+          ? `Showing all ${standardProjects.length} projects`
+          : `Showing open projects (${archivedProjects.length} closed / archived hidden)`;
+      }
+      tbody.innerHTML = visibleProjects.length ? visibleProjects.map(p => {
+        const scoreHtml = p.total_score !== null
+          ? `<span class="font-bold ${p.total_score >= settings.active_score_threshold ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${p.total_score} / 21</span>
+             <div class="text-[11px] text-slate-500">R:${p.score_revenue} S:${p.score_speed} C:${p.score_savings} X:${p.score_cx} U:${p.score_uptime}</div>`
+          : `<span class="text-xs text-slate-500 italic">Needs Score</span>`;
+        const actions = buildRowActions(p, false);
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4">
-              <div class="font-medium text-slate-900 dark:text-white">${isBreakfix ? '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mr-1.5">Break / Fix</span>' : ''}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
               <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
               ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
               <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
@@ -690,7 +700,52 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
           </tr>
         `;
-      }).join('');
+      }).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No open projects in queue.</td></tr>';
+
+      // Render Break / Fix & Tasks Tab
+      const tasksTbody = document.getElementById('tasks-tbody');
+      const archivedTasks = breakfixTasks.filter(p => p.status === 'billed' || p.status === 'non_billable');
+      const openTasks = breakfixTasks.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      const tasksBadge = document.getElementById('tasks-tab-badge');
+      if (tasksBadge) tasksBadge.textContent = String(openTasks.length);
+      const tasksArchCountEl = document.getElementById('tasks-archived-count');
+      if (tasksArchCountEl) tasksArchCountEl.textContent = String(archivedTasks.length);
+      const showArchivedTasks = Boolean(document.getElementById('toggle-show-archived-tasks')?.checked);
+      const visibleTasks = showArchivedTasks ? breakfixTasks : openTasks;
+      const tasksSumEl = document.getElementById('tasks-filter-summary');
+      if (tasksSumEl) {
+        tasksSumEl.textContent = showArchivedTasks
+          ? `Showing all ${breakfixTasks.length} Break / Fix tasks`
+          : `Showing open Break / Fix tasks (${archivedTasks.length} closed / archived hidden)`;
+      }
+      if (tasksTbody) {
+        tasksTbody.innerHTML = visibleTasks.length ? visibleTasks.map(p => {
+          const actions = buildRowActions(p, true);
+          return `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <td class="py-3.5 px-4">
+                <div class="font-medium text-slate-900 dark:text-white"><span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mr-1.5">Break / Fix</span><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+                <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
+                ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
+                <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
+              </td>
+              <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
+              <td class="py-3.5 px-3">
+                <span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.active}">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
+              </td>
+              <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
+                <div>${p.logged_hours}h / ${p.est_hours}h</div>
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>
+              </td>
+              <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
+                <div>${fmtMoney(p.unbilled_wip)}</div>
+                ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+              </td>
+              <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].</td></tr>';
+      }
 
       if (ROLE === 'admin') {
         document.getElementById('admin-wip-cap').value = settings.wip_cap_usd;
@@ -731,7 +786,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (data.ok) {
         e.target.reset();
         toggleIntakeType('project');
-        switchTab('queue');
+        switchTab(payload.request_type === 'breakfix' ? 'tasks' : 'queue');
         loadDashboard();
       } else alert(data.error || 'Error submitting project');
     });
@@ -770,7 +825,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     async function logTime(projectId, hours) {
-      const note = prompt(`Log ${hours}h note:`, 'Sprint development & testing');
+      const label = hours === 0.25 ? '15m (0.25h)' : `${hours}h`;
+      const note = prompt(`Log ${label} note:`, 'Sprint development & testing');
       if (note === null) return;
       await fetch('/api.php?action=log_time', {
         method: 'POST',
