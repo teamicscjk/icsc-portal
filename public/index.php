@@ -631,7 +631,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const label = p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ');
       const statusPill = `<span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${label}</span>`;
       const closedPill = ['completed', 'billed', 'non_billable'].includes(p.status)
-        ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800" title="Closed / Archived">&#10003; Closed</span>`
+        ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800" title="Closed / Locked">&#128274; Closed</span>`
         : '';
       let fbBadge = '';
       if (p.fb_invoice_number || p.freshbooks_invoice_id) {
