@@ -80,6 +80,29 @@ try {
             $invoices = [];
         }
 
+        $unbilledLogs = [];
+        try {
+            $unbilledLogs = $db->query("
+                SELECT t.id, t.project_id, t.hours, t.note, t.logged_at,
+                       p.code, p.title, p.entity, COALESCE(p.request_type, 'project') AS request_type, p.status, p.hourly_rate
+                FROM time_logs t
+                JOIN projects p ON p.id = t.project_id
+                WHERE t.billed = 0
+                  AND p.status NOT IN ('billed', 'non_billable')
+                ORDER BY t.logged_at DESC, t.id DESC
+            ")->fetchAll();
+            foreach ($unbilledLogs as &$ul) {
+                $ul['id'] = (int)$ul['id'];
+                $ul['project_id'] = (int)$ul['project_id'];
+                $ul['hours'] = (float)$ul['hours'];
+                $ul['hourly_rate'] = (float)$ul['hourly_rate'];
+                $ul['amount'] = round($ul['hours'] * $ul['hourly_rate'], 2);
+            }
+            unset($ul);
+        } catch (Throwable $e) {
+            $unbilledLogs = [];
+        }
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
@@ -90,10 +113,11 @@ try {
                 'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
                 'last_fb_sync'           => $settings['last_fb_sync'] ?? '',
             ],
-            'unbilled_wip' => round($unbilledWip, 2),
-            'projects'     => $projects,
-            'invoices'     => $invoices,
-            'users'        => $users,
+            'unbilled_wip'  => round($unbilledWip, 2),
+            'projects'      => $projects,
+            'invoices'      => $invoices,
+            'unbilled_logs' => $unbilledLogs,
+            'users'         => $users,
         ]);
         exit;
     }

@@ -188,6 +188,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
       <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
       <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
@@ -289,6 +290,34 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </thead>
           <tbody id="invoices-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70 text-sm">
             <tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">Loading invoices...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: UNBILLED WORK & NOTES -->
+    <section id="tab-unbilled" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Unbilled Work &amp; Time Notes</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Logged time entries not yet billed in FreshBooks</p>
+          </div>
+          <div id="unbilled-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+        </div>
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50 dark:bg-slate-950/50">
+              <th class="py-3 px-4">Date</th>
+              <th class="py-3 px-3">Project / Task</th>
+              <th class="py-3 px-3">Entity</th>
+              <th class="py-3 px-3">Work Note</th>
+              <th class="py-3 px-3 text-right">Hours</th>
+              <th class="py-3 px-4 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody id="unbilled-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70 text-sm">
+            <tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">Loading unbilled work...</td></tr>
           </tbody>
         </table>
       </div>
@@ -590,7 +619,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function switchTab(name) {
-      ['queue', 'tasks', 'invoices', 'intake', 'admin'].forEach(t => {
+      ['queue', 'tasks', 'invoices', 'unbilled', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) sec.classList.toggle('hidden', t !== name);
@@ -764,6 +793,38 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </td>
           </tr>
         `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No synced FreshBooks invoices found.</td></tr>';
+      }
+
+      const unbilledLogs = STATE.unbilled_logs || [];
+      const unbilledBadge = document.getElementById('unbilled-tab-badge');
+      if (unbilledBadge) unbilledBadge.textContent = String(unbilledLogs.length);
+      const unbilledSumEl = document.getElementById('unbilled-summary');
+      if (unbilledSumEl) {
+        const totHrs = unbilledLogs.reduce((acc, l) => acc + Number(l.hours || 0), 0);
+        const totAmt = unbilledLogs.reduce((acc, l) => acc + Number(l.amount || 0), 0);
+        unbilledSumEl.textContent = `${unbilledLogs.length} entr${unbilledLogs.length === 1 ? 'y' : 'ies'} • ${totHrs.toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(totAmt)}`;
+      }
+      const unbilledTbody = document.getElementById('unbilled-tbody');
+      if (unbilledTbody) {
+        unbilledTbody.innerHTML = unbilledLogs.length ? unbilledLogs.map(l => {
+          let loggedDate = escapeHtml(l.logged_at || '—');
+          if (l.logged_at) {
+            const dt = new Date(String(l.logged_at).replace(' ', 'T') + 'Z');
+            if (!isNaN(dt)) loggedDate = dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+          }
+          return `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <td class="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${loggedDate}</td>
+              <td class="py-3 px-3">
+                <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${escapeHtml(l.code)}</span>${escapeHtml(l.title)}</div>
+              </td>
+              <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(l.entity || '—')}</td>
+              <td class="py-3 px-3 text-xs text-slate-700 dark:text-slate-300 max-w-md whitespace-pre-line">${escapeHtml(l.note || '—')}</td>
+              <td class="py-3 px-3 text-xs text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${Number(l.hours || 0)}h</td>
+              <td class="py-3 px-4 text-xs text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(l.amount || 0)}</td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No unbilled work logged yet.</td></tr>';
       }
 
       // Render Project Queue (ROI-scored projects only)
