@@ -122,8 +122,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         body: JSON.stringify({ action: 'dev_login', email })
       });
       const data = await res.json();
-      if (data.ok) window.location.reload();
-      else alert(data.error || 'Dev login failed');
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        const el = document.getElementById('login-error');
+        el.textContent = data.error || 'Dev login failed';
+        el.classList.remove('hidden');
+      }
     }
   </script>
 
@@ -568,7 +573,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     async function revertBillable(id, code) {
-      if (!confirm(`Revert ${code} back to a billable project and sync with FreshBooks?`)) return;
+      const ok = await appConfirm({
+        title: `Revert ${code} to Billable`,
+        message: `Revert ${code} back to a billable project and sync with FreshBooks?`,
+        confirmText: 'Make Billable'
+      });
+      if (!ok) return;
       const res = await fetch('/api.php?action=revert_billable', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -576,7 +586,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       });
       const data = await res.json();
       if (data.ok) loadDashboard();
-      else alert(data.error || 'Failed to revert project');
+      else showToast(data.error || 'Failed to revert project', 'error');
     }
 
     function switchTab(name) {
@@ -905,7 +915,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         toggleIntakeType('project');
         switchTab((payload.request_type === 'breakfix' || payload.request_type === 'task') ? 'tasks' : 'queue');
         loadDashboard();
-      } else alert(data.error || 'Error submitting project');
+      } else showToast(data.error || 'Error submitting project', 'error');
     });
 
     function openScoreModal(projOrId) {
@@ -940,19 +950,48 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       });
       const data = await res.json();
       if (data.ok) { closeScoreModal(); loadDashboard(); }
-      else alert(data.error || 'Failed to score');
+      else showToast(data.error || 'Failed to score', 'error');
     }
 
-    async function logTime(projectId, hours) {
+    function logTime(projectId, hours) {
+      const p = (STATE?.projects || []).find(x => Number(x.id) === Number(projectId));
       const label = hours === 0.25 ? '15m (0.25h)' : `${hours}h`;
-      const note = prompt(`Log ${label} note:`, 'Sprint development & testing');
-      if (note === null) return;
-      await fetch('/api.php?action=log_time', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: projectId, hours, note })
-      });
-      loadDashboard();
+      document.getElementById('log-time-project-id').value = String(projectId);
+      document.getElementById('log-time-hours').value = String(hours);
+      document.getElementById('log-time-badge').textContent = `+${label}`;
+      document.getElementById('log-time-project-label').textContent = p ? `${p.code} — ${p.title}` : '';
+      const noteInput = document.getElementById('log-time-note');
+      noteInput.value = 'Sprint development & testing';
+      document.getElementById('log-time-modal').classList.remove('hidden');
+      setTimeout(() => { noteInput.focus(); noteInput.select(); }, 20);
+    }
+
+    function closeLogTimeModal() {
+      document.getElementById('log-time-modal').classList.add('hidden');
+    }
+
+    async function submitLogTime(e) {
+      e.preventDefault();
+      const btn = document.getElementById('log-time-submit-btn');
+      const projectId = Number(document.getElementById('log-time-project-id').value);
+      const hours = Number(document.getElementById('log-time-hours').value);
+      const note = document.getElementById('log-time-note').value.trim() || 'Sprint development & testing';
+      if (btn) { btn.disabled = true; btn.textContent = 'Logging...'; }
+      try {
+        const res = await fetch('/api.php?action=log_time', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_id: projectId, hours, note })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to log time');
+        closeLogTimeModal();
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Failed to log time', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Log Time'; }
+      }
     }
 
     async function setStatus(id, status, deposit_status) {
@@ -965,7 +1004,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     async function approveDeposit(id) {
-      if (!confirm('Confirm 50% upfront deposit authorization to move this project into the active queue?')) return;
+      const ok = await appConfirm({
+        title: 'Approve 50% Deposit',
+        message: 'Confirm 50% upfront deposit authorization to move this project into the active queue?',
+        confirmText: 'Approve Deposit'
+      });
+      if (!ok) return;
       await setStatus(id, 'active', 'paid');
     }
 
@@ -980,12 +1024,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const res = await fetch('/api.php?action=sync_freshbooks', { method: 'POST' });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          alert(data.error || 'FreshBooks sync failed.');
+          showToast(data.error || 'FreshBooks sync failed.', 'error');
         } else {
           await loadDashboard();
         }
       } catch (e) {
-        alert('Network error while syncing with FreshBooks.');
+        showToast('Network error while syncing with FreshBooks.', 'error');
       } finally {
         if (btn) btn.disabled = false;
         if (icon) icon.classList.remove('animate-spin');
@@ -994,7 +1038,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     async function approveProject(id, code) {
-      if (!confirm(`Approve ${code} and route it to the queue?`)) return;
+      const ok = await appConfirm({
+        title: `Approve ${code}`,
+        message: `Approve ${code} and route it to the queue?`,
+        confirmText: 'Approve'
+      });
+      if (!ok) return;
       const res = await fetch('/api.php?action=approve_project', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1002,7 +1051,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       });
       const data = await res.json();
       if (data.ok) loadDashboard();
-      else alert(data.error || 'Failed to approve');
+      else showToast(data.error || 'Failed to approve', 'error');
     }
 
     let settingsStatusTimer = null;
@@ -1053,7 +1102,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       });
       const data = await res.json();
       if (data.ok) { e.target.reset(); loadDashboard(); }
-      else alert(data.error || 'Error saving user');
+      else showToast(data.error || 'Error saving user', 'error');
     });
 
     async function toggleUser(userOrId) {
@@ -1238,7 +1287,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeEditModal();
         loadDashboard();
       } else {
-        alert(data.error || 'Failed to save changes');
+        showToast(data.error || 'Failed to save changes', 'error');
       }
     }
   </script>
@@ -1366,6 +1415,90 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     function closeInvoiceModal() {
       document.getElementById('invoice-modal').classList.add('hidden');
     }
+  </script>
+  <!-- LOG TIME MODAL -->
+  <div id="log-time-modal" onclick="if(event.target===this) closeLogTimeModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitLogTime(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Log Time</h3>
+            <span id="log-time-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"></span>
+          </div>
+          <p id="log-time-project-label" class="text-xs text-slate-500 mt-0.5 truncate max-w-xs"></p>
+        </div>
+        <button type="button" onclick="closeLogTimeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+      <input type="hidden" id="log-time-project-id" />
+      <input type="hidden" id="log-time-hours" />
+      <div>
+        <label for="log-time-note" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Work Note</label>
+        <input type="text" id="log-time-note" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeLogTimeModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+        <button id="log-time-submit-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold">Log Time</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- APP CONFIRMATION MODAL -->
+  <div id="confirm-modal" onclick="if(event.target===this) resolveAppConfirm(false)" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="confirm-modal-title" class="text-base font-bold text-slate-900 dark:text-white">Confirm Action</h3>
+        <button type="button" onclick="resolveAppConfirm(false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+      <p id="confirm-modal-message" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="resolveAppConfirm(false)" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+        <button id="confirm-modal-ok" type="button" onclick="resolveAppConfirm(true)" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP TOAST NOTICE -->
+  <div id="app-toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border px-4 py-3 shadow-lg text-xs font-medium flex items-center gap-3"></div>
+
+  <script>
+    let confirmResolver = null;
+    function appConfirm({ title = 'Confirm', message = '', confirmText = 'Confirm' }) {
+      return new Promise(resolve => {
+        confirmResolver = resolve;
+        document.getElementById('confirm-modal-title').textContent = title;
+        document.getElementById('confirm-modal-message').textContent = message;
+        document.getElementById('confirm-modal-ok').textContent = confirmText;
+        document.getElementById('confirm-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('confirm-modal-ok')?.focus(), 20);
+      });
+    }
+    function resolveAppConfirm(val) {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(val); }
+    }
+
+    let toastTimer = null;
+    function showToast(message, type = 'error') {
+      const el = document.getElementById('app-toast');
+      if (!el) return;
+      const cls = type === 'success'
+        ? 'bg-emerald-50 dark:bg-emerald-950/95 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+        : 'bg-rose-50 dark:bg-rose-950/95 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200';
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border px-4 py-3 shadow-lg text-xs font-medium flex items-center gap-3 ${cls}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="opacity-70 hover:opacity-100 font-bold">&times;</button>`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 5000);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeLogTimeModal();
+        closeEditModal();
+        closeScoreModal();
+        closeInvoiceModal();
+        resolveAppConfirm(false);
+      }
+    });
   </script>
   <?php $portalVer = get_portal_version(); ?>
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
