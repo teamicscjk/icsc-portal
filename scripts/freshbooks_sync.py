@@ -226,6 +226,23 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
     return invoiced_by_code
 
 
+def build_fb_project_payload(p: sqlite3.Row, client_id: str) -> dict:
+    desc_parts = [p["problem_goal"] or ""]
+    if p["scope_details"] and p["scope_details"].strip():
+        desc_parts.append("Scope & Deliverables:\n" + p["scope_details"].strip())
+    proj_obj: dict = {
+        "title": f"{p['code']} — {p['title']}"[:255],
+        "client_id": int(client_id),
+        "project_type": "hourly_rate",
+        "billing_method": "project_rate",
+        "rate": f"{float(p['hourly_rate'] or 90):.2f}",
+        "description": "\n\n".join(part for part in desc_parts if part),
+    }
+    if float(p["est_hours"] or 0) > 0:
+        proj_obj["budget"] = int(round(float(p["est_hours"]) * 3600))
+    return {"project": proj_obj}
+
+
 def sync_projects_and_time(
     conn: sqlite3.Connection,
     cur: sqlite3.Cursor,
@@ -244,21 +261,7 @@ def sync_projects_and_time(
 
     proj_url = f"https://api.freshbooks.com/projects/business/{business_id}/projects"
     for p in unlinked_projects:
-        desc_parts = [p["problem_goal"] or ""]
-        if p["scope_details"] and p["scope_details"].strip():
-            desc_parts.append("Scope & Deliverables:\n" + p["scope_details"].strip())
-        fb_proj_body = {
-            "project": {
-                "title": f"{p['code']} — {p['title']}"[:255],
-                "client_id": int(client_id),
-                "project_type": "hourly_rate",
-                "billing_method": "project_rate",
-                "rate": f"{float(p['hourly_rate'] or 90):.2f}",
-                "description": "\n\n".join(part for part in desc_parts if part),
-            }
-        }
-        if float(p["est_hours"] or 0) > 0:
-            fb_proj_body["project"]["budget"] = int(round(float(p["est_hours"]) * 3600))
+        fb_proj_body = build_fb_project_payload(p, client_id)
         try:
             p_res = fb_request(proj_url, env, method="POST", payload=fb_proj_body)
             fb_pid = str((p_res.get("project") or p_res.get("response", {}).get("result", {}).get("project") or {}).get("id", ""))
@@ -270,6 +273,59 @@ def sync_projects_and_time(
             print(f"[{datetime.now().isoformat()}] Failed creating FB Project for {p['code']} ({exc.code}): {exc.read().decode()}")
         except Exception as exc:
             print(f"[{datetime.now().isoformat()}] Failed creating FB Project for {p['code']}: {exc}")
+
+    # 1b. Sync title, description, rate, and budget for linked FreshBooks projects if edited or renumbered
+    linked_projects = cur.execute("""
+        SELECT id, code, title, problem_goal, scope_details, est_hours, hourly_rate, fb_project_id
+        FROM projects
+        WHERE fb_project_id IS NOT NULL AND fb_project_id != ''
+          AND status != 'non_billable'
+    """).fetchall()
+    if linked_projects:
+        fb_projects_by_id: dict[str, dict] = {}
+        try:
+            page = 1
+            while True:
+                list_res = fb_request(f"{proj_url}?per_page=100&page={page}", env)
+                fb_list = list_res.get("projects") or list_res.get("response", {}).get("result", {}).get("projects") or []
+                for fp in fb_list:
+                    if fp.get("id") is not None:
+                        fb_projects_by_id[str(fp["id"])] = fp
+                meta = list_res.get("meta") or {}
+                if page >= int(meta.get("pages") or 1) or not fb_list:
+                    break
+                page += 1
+        except Exception as exc:
+            print(f"[{datetime.now().isoformat()}] Skipping FB project update check: {exc}")
+
+        for p in linked_projects:
+            fb_pid = str(p["fb_project_id"])
+            remote = fb_projects_by_id.get(fb_pid)
+            if not remote:
+                continue
+            desired_body = build_fb_project_payload(p, client_id)
+            desired = desired_body["project"]
+            remote_title = str(remote.get("title") or "")
+            remote_desc = str(remote.get("description") or "")
+            remote_rate = round(float(remote.get("rate") or 0), 2)
+            desired_rate = round(float(desired["rate"]), 2)
+            remote_budget = remote.get("budget")
+            desired_budget = desired.get("budget")
+            budget_differs = (desired_budget is not None and int(remote_budget or 0) != int(desired_budget))
+
+            if (
+                remote_title != desired["title"]
+                or remote_desc != desired["description"]
+                or abs(remote_rate - desired_rate) > 0.001
+                or budget_differs
+            ):
+                try:
+                    fb_request(f"{proj_url}/{fb_pid}", env, method="PUT", payload=desired_body)
+                    print(f"[{datetime.now().isoformat()}] Updated FB Project #{fb_pid} for {p['code']}")
+                except urllib.error.HTTPError as exc:
+                    print(f"[{datetime.now().isoformat()}] Failed updating FB Project #{fb_pid} ({exc.code}): {exc.read().decode()}")
+                except Exception as exc:
+                    print(f"[{datetime.now().isoformat()}] Failed updating FB Project #{fb_pid}: {exc}")
 
     # 2. Push unbilled local time_logs linked to their FreshBooks project_id
     rows = cur.execute("""
