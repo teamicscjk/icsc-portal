@@ -136,6 +136,8 @@ def parse_structured_body(
             val = m_type.group(1).strip()
             if re.search(r"(break[-\s/]?fix|fix|bug)", val, re.I):
                 request_type = "breakfix"
+            elif re.search(r"^tasks?$", val, re.I):
+                request_type = "task"
             else:
                 request_type = "project"
             matched_any = True
@@ -233,10 +235,14 @@ def ingest_message(raw_bytes: bytes) -> bool:
     entity, requester, est_hours, problem_goal, scope_details, request_type = parse_structured_body(
         body, tag_entity, user["name"], tag_hours, tag_type
     )
-    next_id = cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM projects").fetchone()[0]
-    prefix = "TSK" if request_type == "breakfix" else "PRJ"
-    code = f"{prefix}-{next_id:03d}"
-    status = "active" if request_type == "breakfix" else "intake"
+    is_task = request_type in ("breakfix", "task")
+    prefix = "TSK" if is_task else "PRJ"
+    next_num = cur.execute(
+        "SELECT COALESCE(MAX(CAST(SUBSTR(code, 5) AS INTEGER)), 0) + 1 FROM projects WHERE code LIKE ?",
+        (f"{prefix}-%",),
+    ).fetchone()[0]
+    code = f"{prefix}-{next_num:03d}"
+    status = "active" if is_task else "intake"
 
     cur.execute(
         """

@@ -36,7 +36,11 @@ try {
                     WHEN 'billed' THEN 6
                     ELSE 7
                 END,
-                CASE WHEN COALESCE(p.request_type, 'project') = 'breakfix' THEN 0 ELSE 1 END,
+                CASE COALESCE(p.request_type, 'project')
+                    WHEN 'breakfix' THEN 0
+                    WHEN 'task' THEN 1
+                    ELSE 2
+                END,
                 COALESCE(p.total_score, 0) DESC,
                 p.id DESC
         ")->fetchAll();
@@ -47,7 +51,8 @@ try {
             $p['total_score'] = $p['total_score'] !== null ? (int)$p['total_score'] : null;
             $p['est_hours'] = (float)$p['est_hours'];
             $p['hourly_rate'] = (float)$p['hourly_rate'];
-            $p['request_type'] = ($p['request_type'] ?? 'project') === 'breakfix' ? 'breakfix' : 'project';
+            $rt = $p['request_type'] ?? 'project';
+            $p['request_type'] = in_array($rt, ['breakfix', 'task'], true) ? $rt : 'project';
             $p['logged_hours'] = (float)$p['logged_hours'];
             $p['unbilled_hours'] = (float)$p['unbilled_hours'];
             $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed', 'non_billable'], true)
@@ -92,7 +97,9 @@ try {
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
         $title = trim($data['title'] ?? '');
-        $requestType = (($data['request_type'] ?? 'project') === 'breakfix') ? 'breakfix' : 'project';
+        $rawType = $data['request_type'] ?? 'project';
+        $requestType = in_array($rawType, ['breakfix', 'task'], true) ? $rawType : 'project';
+        $isTaskOrBreakfix = ($requestType !== 'project');
         $entity = trim($data['entity'] ?? 'ICSC');
         $goal = trim($data['problem_goal'] ?? '');
         $scope = trim($data['scope_details'] ?? '');
@@ -100,7 +107,7 @@ try {
 
         if ($title === '' || $goal === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Title and business goal are required']);
+            echo json_encode(['error' => 'Title and description are required']);
             exit;
         }
 
@@ -108,22 +115,24 @@ try {
         $rate = (float)($settings['default_rate_usd'] ?? 90.00);
         $threshold = (int)($settings['active_score_threshold'] ?? 15);
 
-        $nextId = (int)$db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM projects')->fetchColumn();
-        $prefix = ($requestType === 'breakfix') ? 'TSK' : 'PRJ';
-        $code = sprintf('%s-%03d', $prefix, $nextId);
+        $prefix = $isTaskOrBreakfix ? 'TSK' : 'PRJ';
+        $seqStmt = $db->prepare("SELECT COALESCE(MAX(CAST(SUBSTR(code, 5) AS INTEGER)), 0) + 1 FROM projects WHERE code LIKE :pfx");
+        $seqStmt->execute([':pfx' => $prefix . '-%']);
+        $nextNum = (int)$seqStmt->fetchColumn();
+        $code = sprintf('%s-%03d', $prefix, $nextNum);
 
-        $rev = ($requestType === 'project' && isset($data['score_revenue']) && $data['score_revenue'] !== '') ? max(1, min(3, (int)$data['score_revenue'])) : null;
-        $spd = ($requestType === 'project' && isset($data['score_speed'])   && $data['score_speed'] !== '')   ? max(1, min(3, (int)$data['score_speed']))   : null;
-        $sav = ($requestType === 'project' && isset($data['score_savings']) && $data['score_savings'] !== '') ? max(1, min(3, (int)$data['score_savings'])) : null;
-        $cx  = ($requestType === 'project' && isset($data['score_cx'])      && $data['score_cx'] !== '')      ? max(1, min(3, (int)$data['score_cx']))      : null;
-        $upt = ($requestType === 'project' && isset($data['score_uptime'])  && $data['score_uptime'] !== '')  ? max(1, min(3, (int)$data['score_uptime']))  : null;
+        $rev = (!$isTaskOrBreakfix && isset($data['score_revenue']) && $data['score_revenue'] !== '') ? max(1, min(3, (int)$data['score_revenue'])) : null;
+        $spd = (!$isTaskOrBreakfix && isset($data['score_speed'])   && $data['score_speed'] !== '')   ? max(1, min(3, (int)$data['score_speed']))   : null;
+        $sav = (!$isTaskOrBreakfix && isset($data['score_savings']) && $data['score_savings'] !== '') ? max(1, min(3, (int)$data['score_savings'])) : null;
+        $cx  = (!$isTaskOrBreakfix && isset($data['score_cx'])      && $data['score_cx'] !== '')      ? max(1, min(3, (int)$data['score_cx']))      : null;
+        $upt = (!$isTaskOrBreakfix && isset($data['score_uptime'])  && $data['score_uptime'] !== '')  ? max(1, min(3, (int)$data['score_uptime']))  : null;
 
         $status = 'intake';
         $deposit = 'na';
         $reqApproval = !empty($data['require_client_approval']);
         if ($reqApproval) {
             $status = 'pending_approval';
-        } elseif ($requestType === 'breakfix') {
+        } elseif ($isTaskOrBreakfix) {
             $status = 'active';
             $deposit = 'na';
         } elseif ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
@@ -303,7 +312,7 @@ try {
             exit;
         }
 
-        if (($proj['request_type'] ?? 'project') === 'breakfix') {
+        if (in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true)) {
             $newStatus = 'active';
             $newDeposit = 'na';
         } else {
@@ -354,7 +363,8 @@ try {
         }
 
         $title = trim($data['title'] ?? $orig['title']);
-        $requestType = (($data['request_type'] ?? ($orig['request_type'] ?? 'project')) === 'breakfix') ? 'breakfix' : 'project';
+        $rawType = $data['request_type'] ?? ($orig['request_type'] ?? 'project');
+        $requestType = in_array($rawType, ['breakfix', 'task'], true) ? $rawType : 'project';
         $entity = trim($data['entity'] ?? $orig['entity']);
         $reqBy = trim($data['requested_by'] ?? $orig['requested_by']);
         $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);
@@ -370,7 +380,8 @@ try {
         }
 
         $changes = [];
-        $origType = ($orig['request_type'] ?? 'project') === 'breakfix' ? 'breakfix' : 'project';
+        $origRawType = $orig['request_type'] ?? 'project';
+        $origType = in_array($origRawType, ['breakfix', 'task'], true) ? $origRawType : 'project';
         if ($requestType !== $origType) $changes[] = "Type: {$origType} → {$requestType}";
         if ($title !== $orig['title']) $changes[] = "Title: \"{$orig['title']}\" → \"{$title}\"";
         if ($entity !== $orig['entity']) $changes[] = "Entity: {$orig['entity']} → {$entity}";
@@ -428,7 +439,7 @@ try {
             exit;
         }
 
-        if (($proj['request_type'] ?? 'project') === 'breakfix') {
+        if (in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true)) {
             $newStatus = 'active';
             $newDeposit = 'na';
         } else {

@@ -131,13 +131,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   <!-- AUTHENTICATED PORTAL -->
   <header class="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
+      <a href="/" class="flex items-center gap-3 hover:opacity-90 transition-opacity" title="Return to main portal">
         <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm text-white">KDS</div>
         <div>
           <h1 class="text-base font-semibold text-slate-900 dark:text-white">ICSC / Three Lanterns — Project ROI & WIP Tracker</h1>
           <p class="text-xs text-slate-500 dark:text-slate-400">1–3 Weighted Value Filter (15+ pts = Active Queue) &bull; FreshBooks Synced</p>
         </div>
-      </div>
+      </a>
 
       <div class="flex items-center gap-2.5">
         <button onclick="toggleTheme()" type="button" title="Toggle dark/light mode" class="theme-toggle-btn p-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"></button>
@@ -277,25 +277,32 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <section id="tab-intake" class="hidden max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm dark:shadow-none">
-      <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-1">Submit New Project / Break-Fix Request</h2>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Standard projects are scored on the 1–3 ROI matrix (15+ enters Active Queue). Break / Fix items bypass ROI scoring and enter the Active Queue directly.</p>
+      <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-1">Submit New Project / Task Request</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Projects use the 1–3 ROI matrix (15+ enters Active Queue). Tasks and Break / Fix items hide ROI scoring and enter Break / Fix &amp; Tasks directly.</p>
 
       <form id="intake-form" class="space-y-4">
         <div>
           <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1.5">Request Type *</label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-950/30">
               <input type="radio" name="request_type" value="project" checked onchange="toggleIntakeType('project')" class="mt-0.5 text-indigo-600" />
               <div>
-                <div class="text-xs font-semibold text-slate-900 dark:text-white">Standard ROI Project</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">New feature or enhancement scored 1–3 (15+ pts = Active)</div>
+                <div class="text-xs font-semibold text-slate-900 dark:text-white">ROI Project</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Scored 1–3 (15+ pts = Active)</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50/50 dark:has-[:checked]:bg-sky-950/30">
+              <input type="radio" name="request_type" value="task" onchange="toggleIntakeType('task')" class="mt-0.5 text-sky-600" />
+              <div>
+                <div class="text-xs font-semibold text-slate-900 dark:text-white">Task</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Operational task — no ROI scoring</div>
               </div>
             </label>
             <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/50 dark:has-[:checked]:bg-rose-950/30">
               <input type="radio" name="request_type" value="breakfix" onchange="toggleIntakeType('breakfix')" class="mt-0.5 text-rose-600" />
               <div>
-                <div class="text-xs font-semibold text-slate-900 dark:text-white">Break / Fix (Urgent)</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">Outage, bug, or broken workflow — bypasses ROI backlog gate</div>
+                <div class="text-xs font-semibold text-slate-900 dark:text-white">Break / Fix</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Urgent bug/outage — no ROI scoring</div>
               </div>
             </label>
           </div>
@@ -480,18 +487,32 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     let STATE = null;
 
     function toggleIntakeType(type) {
+      const isTaskOrBreakfix = type === 'breakfix' || type === 'task';
       const isBreakfix = type === 'breakfix';
       const roiFields = document.getElementById('roi-scoring-fields');
       const bfNotice = document.getElementById('breakfix-notice');
       const goalLabel = document.getElementById('intake-goal-label');
       const goalInput = document.getElementById('intake-goal-input');
-      if (roiFields) roiFields.classList.toggle('hidden', isBreakfix);
-      if (bfNotice) bfNotice.classList.toggle('hidden', !isBreakfix);
-      if (goalLabel) goalLabel.textContent = isBreakfix ? 'Issue Description / Impact *' : 'Business Goal / Problem Solved *';
+      if (roiFields) roiFields.classList.toggle('hidden', isTaskOrBreakfix);
+      if (bfNotice) {
+        bfNotice.classList.toggle('hidden', !isTaskOrBreakfix);
+        if (isBreakfix) {
+          bfNotice.innerHTML = '<strong>Break / Fix Fast-Track:</strong> This request bypasses the 15-pt ROI scoring gate and enters <strong>Break / Fix &amp; Tasks</strong> directly as a <code>TSK-</code> item.';
+        } else if (type === 'task') {
+          bfNotice.innerHTML = '<strong>Task Fast-Track:</strong> Operational tasks skip ROI scoring and enter <strong>Break / Fix &amp; Tasks</strong> directly as a <code>TSK-</code> item.';
+        }
+      }
+      if (goalLabel) {
+        goalLabel.textContent = isBreakfix
+          ? 'Issue Description / Impact *'
+          : (type === 'task' ? 'Task Details / Scope *' : 'Business Goal / Problem Solved *');
+      }
       if (goalInput) {
         goalInput.placeholder = isBreakfix
           ? 'What is broken, who is impacted, and what is the expected behavior?'
-          : 'How does this make money, save money, prevent churn, or cut support tickets?';
+          : (type === 'task'
+              ? 'Describe what needs to be done and any relevant links or context.'
+              : 'How does this make money, save money, prevent churn, or cut support tickets?');
       }
     }
 
@@ -585,19 +606,22 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('kpi-cap').textContent = fmtMoney(cap);
       document.getElementById('kpi-headroom').textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
 
-      const standardProjects = projects.filter(p => (p.request_type || 'project') !== 'breakfix');
-      const breakfixTasks = projects.filter(p => p.request_type === 'breakfix');
+      const standardProjects = projects.filter(p => (p.request_type || 'project') === 'project');
+      const breakfixTasks = projects.filter(p => p.request_type === 'breakfix' || p.request_type === 'task');
 
       const activeProjects = projects.filter(p => p.status === 'active');
       const activeBreakfix = activeProjects.filter(p => p.request_type === 'breakfix').length;
-      const activeStandard = activeProjects.length - activeBreakfix;
+      const activeTasks = activeProjects.filter(p => p.request_type === 'task').length;
+      const activeStandard = activeProjects.length - activeBreakfix - activeTasks;
       const backlogCount = standardProjects.filter(p => ['backlog', 'waiting_deposit'].includes(p.status)).length;
       document.getElementById('kpi-active').textContent = activeProjects.length;
       const activeSubEl = document.getElementById('kpi-active-sub');
       if (activeSubEl) {
-        activeSubEl.textContent = activeBreakfix > 0
-          ? `${activeStandard} Project${activeStandard === 1 ? '' : 's'} • ${activeBreakfix} Break / Fix`
-          : 'Score ≥ 15 / 21 pts or Break / Fix';
+        const parts = [];
+        if (activeStandard > 0) parts.push(`${activeStandard} Project${activeStandard === 1 ? '' : 's'}`);
+        if (activeTasks > 0) parts.push(`${activeTasks} Task${activeTasks === 1 ? '' : 's'}`);
+        if (activeBreakfix > 0) parts.push(`${activeBreakfix} Break / Fix`);
+        activeSubEl.textContent = parts.length ? parts.join(' • ') : 'Score ≥ 15 / 21 pts or TSK-';
       }
       document.getElementById('kpi-backlog').textContent = backlogCount;
 
@@ -721,10 +745,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (tasksTbody) {
         tasksTbody.innerHTML = visibleTasks.length ? visibleTasks.map(p => {
           const actions = buildRowActions(p, true);
+          const typeBadge = p.request_type === 'breakfix'
+            ? '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mr-1.5">Break / Fix</span>'
+            : '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 mr-1.5">Task</span>';
           return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
               <td class="py-3.5 px-4">
-                <div class="font-medium text-slate-900 dark:text-white"><span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mr-1.5">Break / Fix</span><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+                <div class="font-medium text-slate-900 dark:text-white">${typeBadge}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
                 <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
                 ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
                 <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
@@ -786,7 +813,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (data.ok) {
         e.target.reset();
         toggleIntakeType('project');
-        switchTab(payload.request_type === 'breakfix' ? 'tasks' : 'queue');
+        switchTab((payload.request_type === 'breakfix' || payload.request_type === 'task') ? 'tasks' : 'queue');
         loadDashboard();
       } else alert(data.error || 'Error submitting project');
     });
@@ -933,6 +960,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Request Type</label>
             <select id="edit-request-type" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
               <option value="project">ROI Project</option>
+              <option value="task">Task</option>
               <option value="breakfix">Break / Fix</option>
             </select>
           </div>
