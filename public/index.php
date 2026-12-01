@@ -341,6 +341,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <textarea id="intake-goal-input" name="problem_goal" rows="3" required placeholder="How does this make money, save money, prevent churn, or cut support tickets?" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
         </div>
 
+        <div>
+          <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Scope &amp; Deliverables (Optional)</label>
+          <textarea name="scope_details" rows="2" placeholder="- Deliverable 1&#10;- Deliverable 2" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white"></textarea>
+        </div>
+
         <div id="breakfix-notice" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-xs text-rose-800 dark:text-rose-200">
           <strong>Break / Fix Fast-Track:</strong> This request will bypass the 15-pt ROI scoring gate and enter the <strong>Active Queue</strong> immediately, prioritized ahead of standard feature backlog items.
         </div>
@@ -388,11 +393,17 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
             <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           </div>
+          <?php if ($user['role'] === 'admin'): ?>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pb-2 cursor-pointer">
+            <input type="checkbox" name="require_client_approval" value="1" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-indigo-600" />
+            <span>Require client approval first</span>
+          </label>
+          <?php endif; ?>
         </div>
 
         <div class="pt-2 flex justify-end">
@@ -405,10 +416,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <?php if ($user['role'] === 'admin'): ?>
     <section id="tab-admin" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
-        <h2 class="text-base font-semibold text-slate-900 dark:text-white">WIP Guardrails & Billing</h2>
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white">WIP Guardrails &amp; Billing</h2>
         <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Unbilled WIP Cap (USD)</label>
           <input type="number" step="100" id="admin-wip-cap" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Default Hourly Rate (USD)</label>
+          <input type="number" step="5" min="0" id="admin-default-rate" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
         <div>
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Billing Notification Email</label>
@@ -431,8 +446,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <input type="email" name="email" required placeholder="user@team-icsc.com" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           <input type="text" name="name" required placeholder="Full Name" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           <select name="role" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
-            <option value="client">Client (Submit & View)</option>
-            <option value="billing">Billing (Invoices & Deposits)</option>
+            <option value="client">Client (Submit &amp; View)</option>
+            <option value="billing">Billing (Invoices &amp; Deposits)</option>
             <option value="admin">Admin (Full Control)</option>
           </select>
           <button type="submit" class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white px-3 py-2">Grant / Update Access</button>
@@ -446,6 +461,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 <th class="py-2 px-2">Email</th>
                 <th class="py-2 px-2">Role</th>
                 <th class="py-2 px-2">Status</th>
+                <th class="py-2 px-2">Last Login</th>
                 <th class="py-2 px-2 text-right">Toggle</th>
               </tr>
             </thead>
@@ -583,6 +599,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function buildRowActions(p, isBreakfix) {
       let actions = '';
+      if (p.status === 'pending_approval' && (ROLE === 'admin' || ROLE === 'client')) {
+        actions += `<button onclick="approveProject(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium mr-1" title="Approve & move to Active Queue">Approve</button>`;
+      }
       if (ROLE === 'admin') {
         actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
         if (!isBreakfix) {
@@ -653,6 +672,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       const badgeColors = {
         intake: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+        pending_approval: 'bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
         active: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
         backlog: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
         waiting_deposit: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
@@ -803,23 +823,32 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       if (ROLE === 'admin') {
         document.getElementById('admin-wip-cap').value = settings.wip_cap_usd;
+        document.getElementById('admin-default-rate').value = settings.default_rate_usd;
         document.getElementById('admin-billing-email').value = settings.billing_notify_email;
         document.getElementById('admin-overdue-lock').checked = settings.overdue_lock;
 
         const uTbody = document.getElementById('users-tbody');
-        uTbody.innerHTML = users.map(u => `
+        uTbody.innerHTML = users.map(u => {
+          let lastLogin = 'Never';
+          if (u.last_login_at) {
+            const dt = new Date(u.last_login_at.replace(' ', 'T') + 'Z');
+            lastLogin = isNaN(dt) ? escapeHtml(u.last_login_at) : dt.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+          }
+          return `
           <tr>
             <td class="py-2 px-2 text-slate-900 dark:text-white font-medium">${escapeHtml(u.name)}</td>
             <td class="py-2 px-2 text-slate-600 dark:text-slate-300">${escapeHtml(u.email)}</td>
             <td class="py-2 px-2 uppercase text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">${escapeHtml(u.role)}</td>
             <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-600 dark:text-emerald-400">Active</span>' : '<span class="text-rose-600 dark:text-rose-400">Revoked</span>'}</td>
+            <td class="py-2 px-2 text-slate-500 dark:text-slate-400">${lastLogin}</td>
             <td class="py-2 px-2 text-right">
               <button onclick='toggleUser(${JSON.stringify(u)})' class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">
                 ${Number(u.active) ? 'Revoke' : 'Enable'}
               </button>
             </td>
           </tr>
-        `).join('');
+        `;
+        }).join('');
       }
     }
 
@@ -928,12 +957,25 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
     }
 
+    async function approveProject(id, code) {
+      if (!confirm(`Approve ${code} and route it to the queue?`)) return;
+      const res = await fetch('/api.php?action=approve_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else alert(data.error || 'Failed to approve');
+    }
+
     async function saveSettings() {
       await fetch('/api.php?action=update_settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           wip_cap_usd: document.getElementById('admin-wip-cap').value,
+          default_rate_usd: document.getElementById('admin-default-rate').value,
           billing_notify_email: document.getElementById('admin-billing-email').value,
           overdue_lock: document.getElementById('admin-overdue-lock').checked
         })
