@@ -1315,5 +1315,21 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('invoice-modal').classList.add('hidden');
     }
   </script>
+  <?php $portalVer = get_portal_version(); ?>
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+    <span>KDS Project ROI &amp; WIP Portal &bull; Version <code class="font-mono text-slate-700 dark:text-slate-300"><?= htmlspecialchars($portalVer['version']) ?></code></span>
+    <span>Last updated: <time id="portal-last-updated" datetime="<?= htmlspecialchars($portalVer['updated_at']) ?>"><?= htmlspecialchars($portalVer['updated_at']) ?></time></span>
+  </footer>
+  <script>
+    (function () {
+      const el = document.getElementById('portal-last-updated');
+      if (el && el.dateTime) {
+        const dt = new Date(el.dateTime);
+        if (!isNaN(dt)) {
+          el.textContent = dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        }
+      }
+    })();
+  </script>
 </body>
 </html>

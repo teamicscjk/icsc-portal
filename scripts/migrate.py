@@ -9,7 +9,24 @@ import sqlite3
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "data" / "portal.sqlite"
+ENV_PATH = BASE_DIR / ".env"
+
+
+def resolve_db_path() -> Path:
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip() == "DB_PATH":
+                val = v.strip().strip('"').strip("'")
+                if val:
+                    return Path(val)
+    return BASE_DIR / "data" / "portal.sqlite"
+
+
+DB_PATH = resolve_db_path()
 
 
 def migrate(db_path: Path = DB_PATH) -> None:

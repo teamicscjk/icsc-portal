@@ -201,7 +201,7 @@ def parse_structured_body(
     return entity, requester, est_hours, problem_goal, scope_details, request_type
 
 
-def ingest_message(raw_bytes: bytes) -> bool:
+def ingest_message(raw_bytes: bytes, env: dict | None = None) -> bool:
     msg = email.message_from_bytes(raw_bytes)
     _, sender_email = parseaddr(msg.get("From", ""))
     sender_email = sender_email.lower().strip()
@@ -209,7 +209,9 @@ def ingest_message(raw_bytes: bytes) -> bool:
     msg_id = (msg.get("Message-ID") or "").strip() or None
     body = extract_plain_body(msg)
 
-    conn = sqlite3.connect(DB_PATH)
+    active_env = env if env is not None else load_env(ENV_PATH)
+    db_path = Path(active_env.get("DB_PATH") or DB_PATH)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     ensure_schema_migration(conn)
     cur = conn.cursor()

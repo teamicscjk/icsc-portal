@@ -31,15 +31,36 @@ function load_env(string $path): array {
 $ENV = load_env(__DIR__ . '/../.env');
 
 function get_db(): PDO {
+    global $ENV;
     static $pdo = null;
     if ($pdo === null) {
-        $dbPath = __DIR__ . '/../data/portal.sqlite';
+        $customPath = trim($ENV['DB_PATH'] ?? '');
+        $dbPath = $customPath !== '' ? $customPath : (__DIR__ . '/../data/portal.sqlite');
         $pdo = new PDO('sqlite:' . $dbPath);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec('PRAGMA foreign_keys = ON;');
     }
     return $pdo;
+}
+
+function get_portal_version(): array {
+    static $info = null;
+    if ($info !== null) {
+        return $info;
+    }
+    $repoDir = escapeshellarg(realpath(__DIR__ . '/..') ?: (__DIR__ . '/..'));
+    $out = [];
+    $code = 1;
+    @exec("git -C {$repoDir} log -1 --format=%h\\|%cI 2>/dev/null", $out, $code);
+    if ($code === 0 && !empty($out[0]) && str_contains($out[0], '|')) {
+        [$hash, $iso] = explode('|', trim($out[0]), 2);
+        $info = ['version' => $hash, 'updated_at' => $iso];
+        return $info;
+    }
+    $mtime = @filemtime(__DIR__ . '/index.php') ?: time();
+    $info = ['version' => 'local', 'updated_at' => gmdate('c', $mtime)];
+    return $info;
 }
 
 function current_user(): ?array {

@@ -375,7 +375,8 @@ def main() -> None:
             print(f"[{datetime.now().isoformat()}] FreshBooks token not configured yet; skipping sync.")
             return
 
-        conn = sqlite3.connect(DB_PATH, timeout=30)
+        db_path = Path(env.get("DB_PATH") or DB_PATH)
+        conn = sqlite3.connect(db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
 
