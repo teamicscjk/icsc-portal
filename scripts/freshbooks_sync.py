@@ -156,13 +156,28 @@ def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = 
 
 def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: str) -> dict[str, tuple[str, str]]:
     invoiced_by_code: dict[str, tuple[str, str]] = {}
-    inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}&include[]=lines"
+    base_inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}&search[vis_state]=0&include[]=lines&per_page=100"
     try:
-        inv_data = fb_request(inv_url, env)
-        invoices = inv_data.get("response", {}).get("result", {}).get("invoices", [])
-        has_overdue = any(inv.get("v3_status") == "overdue" for inv in invoices)
-        for inv in invoices:
+        invoices = []
+        page = 1
+        while True:
+            inv_data = fb_request(f"{base_inv_url}&page={page}", env)
+            result = inv_data.get("response", {}).get("result", {})
+            batch = result.get("invoices", [])
+            invoices.extend(batch)
+            total_pages = int(result.get("pages") or 1)
+            if page >= total_pages or not batch:
+                break
+            page += 1
+
+        active_invoices = [inv for inv in invoices if int(inv.get("vis_state") or 0) == 0]
+        active_fb_ids: list[str] = []
+        has_overdue = any(inv.get("v3_status") == "overdue" for inv in active_invoices)
+        for inv in active_invoices:
             fb_id = str(inv.get("id", ""))
+            if not fb_id:
+                continue
+            active_fb_ids.append(fb_id)
             inv_num = str(inv.get("invoice_number") or fb_id)
             status = str(inv.get("v3_status") or inv.get("display_status") or "draft")
             create_date = str(inv.get("create_date") or "")
@@ -211,6 +226,22 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
                     notes = excluded.notes,
                     updated_at = CURRENT_TIMESTAMP
             """, (fb_id, inv_num, status, create_date, due_date, amount, outstanding, pay_url, lines_json, notes))
+
+        # Prune deleted/archived FreshBooks invoices from local cache
+        if active_fb_ids:
+            placeholders = ",".join("?" for _ in active_fb_ids)
+            cur.execute(
+                f"UPDATE projects SET freshbooks_invoice_id = NULL WHERE freshbooks_invoice_id IS NOT NULL AND freshbooks_invoice_id != '' AND freshbooks_invoice_id NOT IN ({placeholders})",
+                active_fb_ids,
+            )
+            deleted = cur.execute(
+                f"DELETE FROM invoices WHERE fb_invoice_id NOT IN ({placeholders})",
+                active_fb_ids,
+            ).rowcount
+        else:
+            cur.execute("UPDATE projects SET freshbooks_invoice_id = NULL WHERE freshbooks_invoice_id IS NOT NULL")
+            deleted = cur.execute("DELETE FROM invoices").rowcount
+
         cur.execute(
             "INSERT INTO settings (key, value) VALUES ('overdue_lock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             ("1" if has_overdue else "0",),
@@ -218,7 +249,7 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
         cur.execute(
             "INSERT INTO settings (key, value) VALUES ('last_fb_sync', datetime('now')) ON CONFLICT(key) DO UPDATE SET value = datetime('now')"
         )
-        print(f"[{datetime.now().isoformat()}] Synced {len(invoices)} invoices; overdue_lock={int(has_overdue)}")
+        print(f"[{datetime.now().isoformat()}] Synced {len(active_fb_ids)} invoices (pruned {deleted}); overdue_lock={int(has_overdue)}")
     except urllib.error.HTTPError as exc:
         print(f"[{datetime.now().isoformat()}] Invoice check failed ({exc.code}): {exc.read().decode()}")
     except Exception as exc:
