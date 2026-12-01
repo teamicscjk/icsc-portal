@@ -234,7 +234,8 @@ def ingest_message(raw_bytes: bytes) -> bool:
         body, tag_entity, user["name"], tag_hours, tag_type
     )
     next_id = cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM projects").fetchone()[0]
-    code = f"PRJ-{next_id:03d}"
+    prefix = "TSK" if request_type == "breakfix" else "PRJ"
+    code = f"{prefix}-{next_id:03d}"
     status = "active" if request_type == "breakfix" else "intake"
 
     cur.execute(

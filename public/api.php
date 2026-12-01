@@ -109,7 +109,8 @@ try {
         $threshold = (int)($settings['active_score_threshold'] ?? 15);
 
         $nextId = (int)$db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM projects')->fetchColumn();
-        $code = sprintf('PRJ-%03d', $nextId);
+        $prefix = ($requestType === 'breakfix') ? 'TSK' : 'PRJ';
+        $code = sprintf('%s-%03d', $prefix, $nextId);
 
         $rev = ($requestType === 'project' && isset($data['score_revenue']) && $data['score_revenue'] !== '') ? max(1, min(3, (int)$data['score_revenue'])) : null;
         $spd = ($requestType === 'project' && isset($data['score_speed'])   && $data['score_speed'] !== '')   ? max(1, min(3, (int)$data['score_speed']))   : null;

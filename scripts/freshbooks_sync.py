@@ -335,7 +335,7 @@ def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: d
                     fb_pid = str(te.get("project_id") or "")
                     pid = by_fb_pid.get(fb_pid)
                     if not pid and note:
-                        m_code = re.search(r"\[(PRJ-\d+)\]", note, re.I)
+                        m_code = re.search(r"\[((?:PRJ|TSK)-\d+)\]", note, re.I)
                         if m_code:
                             pid = by_code.get(m_code.group(1).upper())
                     if pid:
