@@ -603,9 +603,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         actions += `<button onclick="approveProject(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium mr-1" title="Approve & move to Active Queue">Approve</button>`;
       }
       if (ROLE === 'admin') {
-        actions += `<button onclick='openEditModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
+        actions += `<button onclick="openEditModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
         if (!isBreakfix) {
-          actions += `<button onclick='openScoreModal(${JSON.stringify(p)})' class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
+          actions += `<button onclick="openScoreModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
         }
         if (p.status === 'active') {
           actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
@@ -872,7 +872,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-600 dark:text-emerald-400">Active</span>' : '<span class="text-rose-600 dark:text-rose-400">Revoked</span>'}</td>
             <td class="py-2 px-2 text-slate-500 dark:text-slate-400">${lastLogin}</td>
             <td class="py-2 px-2 text-right">
-              <button onclick='toggleUser(${JSON.stringify(u)})' class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">
+              <button onclick="toggleUser(${Number(u.id)})" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">
                 ${Number(u.active) ? 'Revoke' : 'Enable'}
               </button>
             </td>
@@ -904,7 +904,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       } else alert(data.error || 'Error submitting project');
     });
 
-    function openScoreModal(p) {
+    function openScoreModal(projOrId) {
+      const p = typeof projOrId === 'object' ? projOrId : (STATE?.projects || []).find(x => Number(x.id) === Number(projOrId));
+      if (!p) return;
       document.getElementById('score-id').value = p.id;
       document.getElementById('score-modal-title').textContent = `Score ${p.code}: ${p.title}`;
       document.getElementById('sc-rev').value = p.score_revenue || 2;
@@ -1029,7 +1031,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else alert(data.error || 'Error saving user');
     });
 
-    async function toggleUser(u) {
+    async function toggleUser(userOrId) {
+      const u = typeof userOrId === 'object' ? userOrId : (STATE?.users || []).find(x => Number(x.id) === Number(userOrId));
+      if (!u) return;
       await fetch('/api.php?action=save_user', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1132,7 +1136,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </div>
 
   <script>
-    async function openEditModal(p) {
+    async function openEditModal(projOrId) {
+      const p = typeof projOrId === 'object' ? projOrId : (STATE?.projects || []).find(x => Number(x.id) === Number(projOrId));
+      if (!p) return;
       document.getElementById('edit-id').value = p.id;
       document.getElementById('edit-modal-code').textContent = p.code;
       document.getElementById('edit-title').value = p.title || '';
