@@ -633,7 +633,22 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const closedPill = ['completed', 'billed', 'non_billable'].includes(p.status)
         ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800" title="Closed / Archived">&#10003; Closed</span>`
         : '';
-      return `<div class="flex flex-wrap items-center gap-1">${statusPill}${closedPill}</div>`;
+      let fbBadge = '';
+      if (p.fb_invoice_number || p.freshbooks_invoice_id) {
+        const invLabel = p.fb_invoice_number ? `FB #${escapeHtml(p.fb_invoice_number)}` : `FB Inv`;
+        const invStatus = p.fb_invoice_status ? ` (${escapeHtml(p.fb_invoice_status)})` : '';
+        const invColorMap = {
+          paid: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+          overdue: 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+          sent: 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+          partial: 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+        };
+        const invCls = invColorMap[p.fb_invoice_status] || 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
+        fbBadge = p.fb_invoice_local_id
+          ? `<button type="button" onclick="openInvoiceModal(${Number(p.fb_invoice_local_id)})" style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border hover:opacity-80 ${invCls}" title="View FreshBooks invoice details">${invLabel}${invStatus}</button>`
+          : `<span style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${invCls}">${invLabel}${invStatus}</span>`;
+      }
+      return `<div class="flex flex-wrap items-center gap-1">${statusPill}${closedPill}${fbBadge}</div>`;
     }
 
     function renderDashboard() {

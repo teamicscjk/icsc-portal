@@ -154,7 +154,8 @@ def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = 
         raise
 
 
-def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: str) -> None:
+def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: str) -> dict[str, tuple[str, str]]:
+    invoiced_by_code: dict[str, tuple[str, str]] = {}
     inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}&include[]=lines"
     try:
         inv_data = fb_request(inv_url, env)
@@ -180,6 +181,12 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
                 }
                 for ln in raw_lines
             ]
+            for ln in clean_lines:
+                blob = f"{ln['name']} {ln['description']}"
+                for m in re.finditer(r"\b((?:PRJ|TSK)-\d+)\b", blob, re.I):
+                    code_key = m.group(1).upper()
+                    if code_key not in invoiced_by_code:
+                        invoiced_by_code[code_key] = (fb_id, status)
             lines_json = json.dumps(clean_lines)
             pay_url = str(inv.get("direct_links", {}).get("share_link") or "")
             if not pay_url and status in ("sent", "overdue", "partial", "viewed"):
@@ -216,9 +223,17 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
         print(f"[{datetime.now().isoformat()}] Invoice check failed ({exc.code}): {exc.read().decode()}")
     except Exception as exc:
         print(f"[{datetime.now().isoformat()}] Invoice check failed: {exc}")
+    return invoiced_by_code
 
 
-def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: dict, business_id: str, client_id: str) -> None:
+def sync_projects_and_time(
+    conn: sqlite3.Connection,
+    cur: sqlite3.Cursor,
+    env: dict,
+    business_id: str,
+    client_id: str,
+    invoiced_by_code: dict[str, tuple[str, str]] | None = None,
+) -> None:
     # 1. Create FreshBooks projects for any billable portal projects missing fb_project_id
     unlinked_projects = cur.execute("""
         SELECT id, code, title, problem_goal, scope_details, est_hours, hourly_rate
@@ -300,9 +315,10 @@ def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: d
             print(f"[{datetime.now().isoformat()}] Failed syncing time_log #{r['id']}: {exc}")
 
     # 3. Pull & reconcile FreshBooks time entries so unbilled & billed time stays accurate in portal
-    proj_rows = cur.execute("SELECT id, code, fb_project_id FROM projects").fetchall()
+    proj_rows = cur.execute("SELECT id, code, fb_project_id, status, freshbooks_invoice_id FROM projects").fetchall()
     by_fb_pid = {str(p["fb_project_id"]): p["id"] for p in proj_rows if p["fb_project_id"]}
     by_code = {str(p["code"]).upper(): p["id"] for p in proj_rows if p["code"]}
+    te_invoice_by_pid: dict[int, str] = {}
 
     try:
         page = 1
@@ -319,6 +335,17 @@ def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: d
                 is_billed = 1 if te.get("billed") else 0
                 duration_hrs = round(float(te.get("duration") or 0) / 3600.0, 2)
                 note = str(te.get("note") or "").strip()
+                te_inv_id = str(te.get("invoice_id") or "").strip()
+
+                fb_pid = str(te.get("project_id") or "")
+                matched_pid = by_fb_pid.get(fb_pid)
+                if not matched_pid and note:
+                    m_code = re.search(r"\[((?:PRJ|TSK)-\d+)\]", note, re.I)
+                    if m_code:
+                        matched_pid = by_code.get(m_code.group(1).upper())
+
+                if is_billed and te_inv_id and matched_pid and matched_pid not in te_invoice_by_pid:
+                    te_invoice_by_pid[matched_pid] = te_inv_id
 
                 existing = cur.execute(
                     "SELECT id, billed, hours FROM time_logs WHERE freshbooks_time_entry_id = ? LIMIT 1",
@@ -331,23 +358,16 @@ def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: d
                             (is_billed, duration_hrs, duration_hrs, existing["id"]),
                         )
                         reconciled += 1
-                elif te.get("billable", True) and duration_hrs > 0:
-                    fb_pid = str(te.get("project_id") or "")
-                    pid = by_fb_pid.get(fb_pid)
-                    if not pid and note:
-                        m_code = re.search(r"\[((?:PRJ|TSK)-\d+)\]", note, re.I)
-                        if m_code:
-                            pid = by_code.get(m_code.group(1).upper())
-                    if pid:
-                        started = str(te.get("started_at") or "").replace("T", " ").replace("Z", "")
-                        cur.execute(
-                            """
-                            INSERT INTO time_logs (project_id, hours, note, billed, freshbooks_time_entry_id, logged_at)
-                            VALUES (?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), datetime('now')))
-                            """,
-                            (pid, duration_hrs, note or "Synced from FreshBooks", is_billed, te_id, started),
-                        )
-                        imported += 1
+                elif te.get("billable", True) and duration_hrs > 0 and matched_pid:
+                    started = str(te.get("started_at") or "").replace("T", " ").replace("Z", "")
+                    cur.execute(
+                        """
+                        INSERT INTO time_logs (project_id, hours, note, billed, freshbooks_time_entry_id, logged_at)
+                        VALUES (?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), datetime('now')))
+                        """,
+                        (matched_pid, duration_hrs, note or "Synced from FreshBooks", is_billed, te_id, started),
+                    )
+                    imported += 1
 
             meta = res.get("meta") or {}
             total_pages = int(meta.get("pages") or 1)
@@ -361,6 +381,35 @@ def sync_projects_and_time(conn: sqlite3.Connection, cur: sqlite3.Cursor, env: d
         print(f"[{datetime.now().isoformat()}] Time entry pull failed ({exc.code}): {exc.read().decode()}")
     except Exception as exc:
         print(f"[{datetime.now().isoformat()}] Time entry pull failed: {exc}")
+
+    # 4. Auto-mark projects/tasks as billed & link FreshBooks invoice ID when invoiced in FreshBooks
+    inv_map = invoiced_by_code or {}
+    auto_billed = 0
+    for p in proj_rows:
+        pid = p["id"]
+        code_key = str(p["code"] or "").upper()
+        inv_id_from_lines, inv_status_from_lines = inv_map.get(code_key, ("", ""))
+        matched_inv_id = te_invoice_by_pid.get(pid) or inv_id_from_lines
+        counts = cur.execute(
+            "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN billed = 0 THEN 1 ELSE 0 END), 0) AS unbilled FROM time_logs WHERE project_id = ?",
+            (pid,),
+        ).fetchone()
+        all_time_billed = (counts["total"] > 0 and counts["unbilled"] == 0)
+        invoiced_via_lines = bool(inv_id_from_lines and inv_status_from_lines != "draft")
+
+        if p["status"] not in ("billed", "non_billable") and (all_time_billed or invoiced_via_lines):
+            cur.execute(
+                "UPDATE projects SET status = 'billed', freshbooks_invoice_id = COALESCE(NULLIF(?, ''), freshbooks_invoice_id), updated_at = datetime('now') WHERE id = ?",
+                (matched_inv_id, pid),
+            )
+            auto_billed += 1
+        elif p["status"] == "billed" and not p["freshbooks_invoice_id"] and matched_inv_id:
+            cur.execute(
+                "UPDATE projects SET freshbooks_invoice_id = ?, updated_at = datetime('now') WHERE id = ?",
+                (matched_inv_id, pid),
+            )
+    if auto_billed:
+        print(f"[{datetime.now().isoformat()}] Auto-marked {auto_billed} project(s)/task(s) as billed from FreshBooks.")
 
 
 def main() -> None:
@@ -380,11 +429,12 @@ def main() -> None:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
 
+        invoiced_by_code: dict[str, tuple[str, str]] = {}
         if account_id and client_id:
-            sync_invoices(cur, env, account_id, client_id)
+            invoiced_by_code = sync_invoices(cur, env, account_id, client_id)
 
         if business_id and client_id:
-            sync_projects_and_time(conn, cur, env, business_id, client_id)
+            sync_projects_and_time(conn, cur, env, business_id, client_id, invoiced_by_code)
 
         conn.commit()
         conn.close()

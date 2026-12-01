@@ -23,9 +23,13 @@ try {
 
         $projects = $db->query("
             SELECT p.*,
+                   inv.id AS fb_invoice_local_id,
+                   inv.invoice_number AS fb_invoice_number,
+                   inv.status AS fb_invoice_status,
                    COALESCE((SELECT SUM(hours) FROM time_logs t WHERE t.project_id = p.id), 0) AS logged_hours,
                    COALESCE((SELECT SUM(hours) FROM time_logs t WHERE t.project_id = p.id AND t.billed = 0), 0) AS unbilled_hours
             FROM projects p
+            LEFT JOIN invoices inv ON inv.fb_invoice_id = p.freshbooks_invoice_id
             ORDER BY
                 CASE p.status
                     WHEN 'intake' THEN 1
@@ -48,6 +52,7 @@ try {
         $unbilledWip = 0.0;
         foreach ($projects as &$p) {
             $p['id'] = (int)$p['id'];
+            $p['fb_invoice_local_id'] = $p['fb_invoice_local_id'] !== null ? (int)$p['fb_invoice_local_id'] : null;
             $p['total_score'] = $p['total_score'] !== null ? (int)$p['total_score'] : null;
             $p['est_hours'] = (float)$p['est_hours'];
             $p['hourly_rate'] = (float)$p['hourly_rate'];
