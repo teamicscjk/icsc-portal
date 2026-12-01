@@ -429,11 +429,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Billing Notification Email</label>
           <input type="email" id="admin-billing-email" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white" />
         </div>
-        <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1">
-          <input type="checkbox" id="admin-overdue-lock" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700" />
-          Lock new feature work (FreshBooks Overdue Invoice)
-        </label>
-        <button onclick="saveSettings()" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save Guardrail Settings</button>
+        <div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1">
+            <input type="checkbox" id="admin-overdue-lock" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700" />
+            Lock new feature work (FreshBooks Overdue Invoice)
+          </label>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 pl-6">Auto-enabled when FreshBooks has overdue invoices; unchecking overrides until re-enabled or overdue invoices clear.</p>
+        </div>
+        <button id="save-settings-btn" onclick="saveSettings()" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors">Save Guardrail Settings</button>
+        <div id="admin-settings-status" class="hidden text-xs font-medium rounded-lg px-3 py-2"></div>
       </div>
 
       <div class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
@@ -1001,19 +1005,40 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else alert(data.error || 'Failed to approve');
     }
 
+    let settingsStatusTimer = null;
     async function saveSettings() {
-      await fetch('/api.php?action=update_settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          wip_cap_usd: document.getElementById('admin-wip-cap').value,
-          default_rate_usd: document.getElementById('admin-default-rate').value,
-          billing_notify_email: document.getElementById('admin-billing-email').value,
-          overdue_lock: document.getElementById('admin-overdue-lock').checked
-        })
-      });
-      loadDashboard();
-      alert('Guardrail settings saved.');
+      const btn = document.getElementById('save-settings-btn');
+      const statusEl = document.getElementById('admin-settings-status');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      if (statusEl) statusEl.classList.add('hidden');
+      try {
+        const res = await fetch('/api.php?action=update_settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            wip_cap_usd: document.getElementById('admin-wip-cap').value,
+            default_rate_usd: document.getElementById('admin-default-rate').value,
+            billing_notify_email: document.getElementById('admin-billing-email').value,
+            overdue_lock: document.getElementById('admin-overdue-lock').checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save settings');
+        await loadDashboard();
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+          statusEl.textContent = '✓ Guardrail settings saved.';
+          clearTimeout(settingsStatusTimer);
+          settingsStatusTimer = setTimeout(() => statusEl.classList.add('hidden'), 4000);
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+          statusEl.textContent = err.message || 'Failed to save settings.';
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Guardrail Settings'; }
+      }
     }
 
     document.getElementById('user-form')?.addEventListener('submit', async (e) => {

@@ -242,10 +242,17 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
             cur.execute("UPDATE projects SET freshbooks_invoice_id = NULL WHERE freshbooks_invoice_id IS NOT NULL")
             deleted = cur.execute("DELETE FROM invoices").rowcount
 
-        cur.execute(
-            "INSERT INTO settings (key, value) VALUES ('overdue_lock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            ("1" if has_overdue else "0",),
-        )
+        ov_row = cur.execute("SELECT value FROM settings WHERE key = 'overdue_lock_override'").fetchone()
+        ov_override = str(ov_row[0] if ov_row else "")
+        if not has_overdue:
+            cur.execute("DELETE FROM settings WHERE key = 'overdue_lock_override'")
+            cur.execute(
+                "INSERT INTO settings (key, value) VALUES ('overdue_lock', '0') ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+        elif ov_override != "off":
+            cur.execute(
+                "INSERT INTO settings (key, value) VALUES ('overdue_lock', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
         cur.execute(
             "INSERT INTO settings (key, value) VALUES ('last_fb_sync', datetime('now')) ON CONFLICT(key) DO UPDATE SET value = datetime('now')"
         )

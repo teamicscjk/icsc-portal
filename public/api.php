@@ -483,11 +483,10 @@ try {
         if (isset($data['default_rate_usd'])) {
             $upd->execute([':k' => 'default_rate_usd', ':v' => number_format(max(0, (float)$data['default_rate_usd']), 2, '.', '')]);
         }
-        if (isset($data['default_rate_usd'])) {
-            $upd->execute([':k' => 'default_rate_usd', ':v' => number_format(max(0, (float)$data['default_rate_usd']), 2, '.', '')]);
-        }
         if (isset($data['overdue_lock'])) {
-            $upd->execute([':k' => 'overdue_lock', ':v' => $data['overdue_lock'] ? '1' : '0']);
+            $isLocked = !empty($data['overdue_lock']);
+            $upd->execute([':k' => 'overdue_lock', ':v' => $isLocked ? '1' : '0']);
+            $upd->execute([':k' => 'overdue_lock_override', ':v' => $isLocked ? '' : 'off']);
         }
         if (isset($data['billing_notify_email'])) {
             $upd->execute([':k' => 'billing_notify_email', ':v' => trim($data['billing_notify_email'])]);
