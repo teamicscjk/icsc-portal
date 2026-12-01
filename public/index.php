@@ -627,6 +627,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       return actions;
     }
 
+    function renderStatusBadge(p, badgeColors) {
+      const label = p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ');
+      const statusPill = `<span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${label}</span>`;
+      const closedPill = p.status === 'completed'
+        ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700" title="Work completed and closed">&#10003; Closed</span>`
+        : '';
+      return `<div class="flex flex-wrap items-center gap-1">${statusPill}${closedPill}</div>`;
+    }
+
     function renderDashboard() {
       const { settings, unbilled_wip, projects, users } = STATE;
       const cap = settings.wip_cap_usd;
@@ -755,7 +764,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
-              <span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.backlog}">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
+              ${renderStatusBadge(p, badgeColors)}
               ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
               ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
@@ -805,7 +814,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </td>
               <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
               <td class="py-3.5 px-3">
-                <span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border ${badgeColors[p.status] || badgeColors.active}">${p.status === 'non_billable' ? 'non‑billable' : p.status.replace(/_/g, ' ')}</span>
+                ${renderStatusBadge(p, badgeColors)}
               </td>
               <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
                 <div>${p.logged_hours}h / ${p.est_hours}h</div>
