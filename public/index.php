@@ -633,6 +633,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const closedPill = ['completed', 'billed', 'non_billable'].includes(p.status)
         ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800" title="Closed / Locked">&#128274; Closed</span>`
         : '';
+      const partialBillPill = (!['completed', 'billed', 'non_billable'].includes(p.status) && Number(p.billed_hours || 0) > 0)
+        ? `<span style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800" title="${p.billed_hours}h already billed in FreshBooks (${p.unbilled_hours}h unbilled)">Partially Billed</span>`
+        : '';
       let fbBadge = '';
       if (p.fb_invoice_number || p.freshbooks_invoice_id) {
         const invLabel = p.fb_invoice_number ? `FB #${escapeHtml(p.fb_invoice_number)}` : `FB Inv`;
@@ -648,7 +651,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           ? `<button type="button" onclick="openInvoiceModal(${Number(p.fb_invoice_local_id)})" style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border hover:opacity-80 ${invCls}" title="View FreshBooks invoice details">${invLabel}${invStatus}</button>`
           : `<span style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${invCls}">${invLabel}${invStatus}</span>`;
       }
-      return `<div class="flex flex-wrap items-center gap-1">${statusPill}${closedPill}${fbBadge}</div>`;
+      return `<div class="flex flex-wrap items-center gap-1">${statusPill}${partialBillPill}${closedPill}${fbBadge}</div>`;
     }
 
     function renderDashboard() {
@@ -792,6 +795,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
               <div>${fmtMoney(p.unbilled_wip)}</div>
               ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+              ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
             </td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
           </tr>
@@ -839,6 +843,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
                 <div>${fmtMoney(p.unbilled_wip)}</div>
                 ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+                ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
               </td>
               <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
             </tr>

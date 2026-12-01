@@ -60,6 +60,7 @@ try {
             $p['request_type'] = in_array($rt, ['breakfix', 'task'], true) ? $rt : 'project';
             $p['logged_hours'] = (float)$p['logged_hours'];
             $p['unbilled_hours'] = (float)$p['unbilled_hours'];
+            $p['billed_hours'] = round(max(0.0, $p['logged_hours'] - $p['unbilled_hours']), 2);
             $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed', 'non_billable'], true)
                 ? 0.0
                 : round($p['unbilled_hours'] * $p['hourly_rate'], 2);
