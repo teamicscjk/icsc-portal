@@ -397,13 +397,13 @@ def sync_projects_and_time(
         all_time_billed = (counts["total"] > 0 and counts["unbilled"] == 0)
         invoiced_via_lines = bool(inv_id_from_lines and inv_status_from_lines != "draft")
 
-        if p["status"] not in ("billed", "non_billable") and (all_time_billed or invoiced_via_lines):
+        if p["status"] == "completed" and (all_time_billed or invoiced_via_lines):
             cur.execute(
                 "UPDATE projects SET status = 'billed', freshbooks_invoice_id = COALESCE(NULLIF(?, ''), freshbooks_invoice_id), updated_at = datetime('now') WHERE id = ?",
                 (matched_inv_id, pid),
             )
             auto_billed += 1
-        elif p["status"] == "billed" and not p["freshbooks_invoice_id"] and matched_inv_id:
+        elif p["status"] in ("completed", "billed") and not p["freshbooks_invoice_id"] and matched_inv_id:
             cur.execute(
                 "UPDATE projects SET freshbooks_invoice_id = ?, updated_at = datetime('now') WHERE id = ?",
                 (matched_inv_id, pid),
