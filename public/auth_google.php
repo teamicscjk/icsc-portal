@@ -40,6 +40,8 @@ if ($action === 'dev_login' && ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1') {
     $_SESSION['stay_signed_in'] = $staySignedIn;
     $_SESSION['expires_at'] = $expiresAt;
     setcookie(session_name(), session_id(), session_cookie_options($expiresAt));
+    $db->prepare('UPDATE users SET last_login_at = datetime("now") WHERE id = :id')->execute([':id' => $user['id']]);
+    record_user_access($db, $_SESSION['user'], 'login');
     echo json_encode(['ok' => true, 'user' => $_SESSION['user']]);
     exit;
 }
@@ -96,5 +98,6 @@ $_SESSION['user'] = [
 $_SESSION['stay_signed_in'] = $staySignedIn;
 $_SESSION['expires_at'] = $expiresAt;
 setcookie(session_name(), session_id(), session_cookie_options($expiresAt));
+record_user_access($db, $_SESSION['user'], 'login');
 
 echo json_encode(['ok' => true, 'user' => $_SESSION['user']]);

@@ -287,7 +287,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min &bull; <span id="last-sync-label">Last updated: —</span></p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min &bull; <span id="last-sync-label" class="font-medium text-slate-700 dark:text-slate-300">Last synced: —</span></p>
           </div>
           <div class="flex items-center gap-3">
             <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
@@ -579,6 +579,35 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </tr>
             </thead>
             <tbody id="users-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">Client &amp; User Access Log <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">Admin Only</span></h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Tracks sign-ins and portal visits (throttled every 15 min per IP) with location and device.</p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="toggle-access-nonadmin" onchange="renderAccessLogs()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+            <span>Clients / Ops / Billing only</span>
+          </label>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase">
+                <th class="py-2 px-2">Time</th>
+                <th class="py-2 px-2">User</th>
+                <th class="py-2 px-2">Role</th>
+                <th class="py-2 px-2">Event</th>
+                <th class="py-2 px-2">From (Location &amp; IP)</th>
+                <th class="py-2 px-2">Device / Browser</th>
+              </tr>
+            </thead>
+            <tbody id="access-logs-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
           </table>
         </div>
       </div>
@@ -890,9 +919,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (syncLbl) {
         if (settings.last_fb_sync) {
           const dt = new Date(settings.last_fb_sync.replace(' ', 'T') + 'Z');
-          syncLbl.textContent = isNaN(dt) ? `Last updated: ${settings.last_fb_sync} UTC` : `Last updated: ${dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
+          syncLbl.textContent = isNaN(dt) ? `Last synced: ${settings.last_fb_sync} UTC` : `Last synced: ${dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
         } else {
-          syncLbl.textContent = 'Last updated: Pending first sync';
+          syncLbl.textContent = 'Last synced: Pending first sync';
         }
       }
 
@@ -1192,7 +1221,58 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </tr>
         `;
         }).join('');
+        renderAccessLogs();
       }
+    }
+
+    function formatUa(ua) {
+      const s = String(ua || '');
+      if (!s) return '—';
+      let browser = 'Browser';
+      if (/Edg\//i.test(s)) browser = 'Edge';
+      else if (/Chrome\//i.test(s) && !/Chromium/i.test(s)) browser = 'Chrome';
+      else if (/Firefox\//i.test(s)) browser = 'Firefox';
+      else if (/Safari\//i.test(s) && !/Chrome/i.test(s)) browser = 'Safari';
+      let os = '';
+      if (/iPhone|iPad/i.test(s)) os = 'iOS';
+      else if (/Android/i.test(s)) os = 'Android';
+      else if (/Mac OS X|Macintosh/i.test(s)) os = 'macOS';
+      else if (/Windows/i.test(s)) os = 'Windows';
+      else if (/Linux/i.test(s)) os = 'Linux';
+      return os ? `${browser} • ${os}` : browser;
+    }
+
+    function renderAccessLogs() {
+      const tbody = document.getElementById('access-logs-tbody');
+      if (!tbody || ROLE !== 'admin') return;
+      const nonAdminOnly = Boolean(document.getElementById('toggle-access-nonadmin')?.checked);
+      const logs = (STATE?.access_logs || []).filter(l => !nonAdminOnly || l.role !== 'admin');
+      tbody.innerHTML = logs.length ? logs.map(l => {
+        let when = escapeHtml(l.created_at || '—');
+        if (l.created_at) {
+          const dt = new Date(String(l.created_at).replace(' ', 'T') + 'Z');
+          if (!isNaN(dt)) when = dt.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+        }
+        const evBadge = l.event_type === 'login'
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold uppercase">Login</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold uppercase">Visit</span>';
+        const locHtml = l.location
+          ? `<div class="text-slate-800 dark:text-slate-200 font-medium">${escapeHtml(l.location)}</div><div class="font-mono text-[11px] text-slate-500">${escapeHtml(l.ip_address || '—')}</div>`
+          : `<span class="font-mono text-slate-600 dark:text-slate-300">${escapeHtml(l.ip_address || '—')}</span>`;
+        return `
+          <tr>
+            <td class="py-2 px-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">${when}</td>
+            <td class="py-2 px-2">
+              <div class="font-medium text-slate-900 dark:text-white">${escapeHtml(l.name || l.email)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(l.email)}</div>
+            </td>
+            <td class="py-2 px-2"><span class="uppercase text-[10px] font-bold text-indigo-600 dark:text-indigo-400">${escapeHtml(l.role || '—')}</span></td>
+            <td class="py-2 px-2">${evBadge}</td>
+            <td class="py-2 px-2">${locHtml}</td>
+            <td class="py-2 px-2 text-slate-600 dark:text-slate-400" title="${escapeHtml(l.user_agent || '')}">${escapeHtml(formatUa(l.user_agent))}</td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="6" class="py-4 text-center text-xs text-slate-400">No access events recorded yet.</td></tr>';
     }
 
     function escapeHtml(str) {
@@ -1350,8 +1430,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const data = await res.json();
         if (!res.ok || !data.ok) {
           showToast(data.error || 'FreshBooks sync failed.', 'error');
+        } else if (data.throttled) {
+          showToast(`Synced recently — next manual sync available in ${data.wait || 30}s.`, 'success');
         } else {
           await loadDashboard();
+          showToast('FreshBooks invoices & time synced.', 'success');
         }
       } catch (e) {
         showToast('Network error while syncing with FreshBooks.', 'error');
@@ -1717,7 +1800,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (!inv) return;
 
       document.getElementById('inv-modal-num').textContent = inv.invoice_number || inv.fb_invoice_id || '';
-      document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}`;
+      let invSyncedText = '';
+      if (inv.updated_at) {
+        const sdt = new Date(String(inv.updated_at).replace(' ', 'T') + 'Z');
+        invSyncedText = isNaN(sdt) ? `${inv.updated_at} UTC` : sdt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      }
+      document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}${invSyncedText ? `  •  Last synced: ${invSyncedText}` : ''}`;
       document.getElementById('inv-modal-status').textContent = inv.status || 'draft';
       document.getElementById('inv-modal-total').textContent = fmtMoney(inv.amount || 0);
 

@@ -39,6 +39,7 @@ function ensure_client_actions_table(PDO $db): void {
 try {
     if ($action === 'dashboard' && $method === 'GET') {
         $user = require_auth();
+        record_user_access($db, $user, 'visit');
         $settings = get_settings_map($db);
 
         $projects = $db->query("
@@ -94,8 +95,15 @@ try {
         unset($p);
 
         $users = [];
+        $accessLogs = [];
         if ($user['role'] === 'admin') {
             $users = $db->query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC')->fetchAll();
+            try {
+                ensure_access_logs_table($db);
+                $accessLogs = $db->query('SELECT id, user_id, email, name, role, event_type, ip_address, location, user_agent, created_at FROM access_logs ORDER BY id DESC LIMIT 100')->fetchAll();
+            } catch (Throwable $e) {
+                $accessLogs = [];
+            }
         }
 
         $invoices = [];
@@ -179,6 +187,7 @@ try {
             'unbilled_logs'  => $unbilledLogs,
             'client_actions' => $clientActions,
             'users'          => $users,
+            'access_logs'    => $accessLogs,
         ]);
         exit;
     }
