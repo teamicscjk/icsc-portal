@@ -264,12 +264,20 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
     return invoiced_by_code
 
 
+def sanitize_fb_text(text: str) -> str:
+    cleaned = re.sub(r"<script\b[^>]*>.*?</script>", "[script snippet in portal]", text or "", flags=re.I | re.S)
+    cleaned = re.sub(r"<[^>]+>", "", cleaned)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
 def build_fb_project_payload(p: sqlite3.Row, client_id: str) -> dict:
-    desc_parts = [p["problem_goal"] or ""]
+    desc_parts = [sanitize_fb_text(p["problem_goal"] or "")]
     if p["scope_details"] and p["scope_details"].strip():
-        desc_parts.append("Scope & Deliverables:\n" + p["scope_details"].strip())
+        scope_clean = sanitize_fb_text(p["scope_details"])
+        if scope_clean:
+            desc_parts.append("Scope & Deliverables:\n" + scope_clean)
     proj_obj: dict = {
-        "title": f"{p['code']} — {p['title']}"[:255],
+        "title": sanitize_fb_text(f"{p['code']} — {p['title']}")[:255],
         "client_id": int(client_id),
         "project_type": "hourly_rate",
         "billing_method": "project_rate",
@@ -388,7 +396,7 @@ def sync_projects_and_time(
         te_obj = {
             "is_logged": True,
             "duration": duration_sec,
-            "note": f"[{r['code']}] {r['title']} — {r['note'] or ''}".strip(),
+            "note": sanitize_fb_text(f"[{r['code']}] {r['title']} — {r['note'] or ''}"),
             "started_at": started_at,
             "client_id": int(client_id),
             "billable": True,
