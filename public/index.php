@@ -430,7 +430,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
-            <input type="number" step="0.5" min="0" name="est_hours" placeholder="e.g., 4" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+            <input type="number" step="0.25" min="0" name="est_hours" placeholder="e.g., 0.25" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           </div>
           <?php if ($user['role'] === 'admin'): ?>
           <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pb-2 cursor-pointer">
@@ -539,7 +539,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
         <div>
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Est. Hours</label>
-          <input type="number" step="0.5" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
+          <input type="number" step="0.25" min="0" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -1217,7 +1217,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Request Type</label>
             <select id="edit-request-type" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
@@ -1227,12 +1227,25 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </select>
           </div>
           <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
+            <select id="edit-status" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
+              <option value="intake">Intake</option>
+              <option value="pending_approval">Pending Approval</option>
+              <option value="active">Active</option>
+              <option value="backlog">Backlog</option>
+              <option value="waiting_deposit">Waiting Deposit</option>
+              <option value="completed">Completed</option>
+              <option value="billed">Billed</option>
+              <option value="non_billable">Non-Billable</option>
+            </select>
+          </div>
+          <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Requested By</label>
             <input type="text" id="edit-requested-by" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estimated Hours</label>
-            <input type="number" step="0.5" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+            <input type="number" step="0.25" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($) <span id="edit-cost-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
@@ -1278,6 +1291,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('edit-modal-code').textContent = p.code;
       document.getElementById('edit-title').value = p.title || '';
       document.getElementById('edit-request-type').value = p.request_type || 'project';
+      document.getElementById('edit-status').value = p.status || 'intake';
       document.getElementById('edit-entity').value = p.entity || 'ICSC';
       document.getElementById('edit-requested-by').value = p.requested_by || '';
       document.getElementById('edit-est-hours').value = p.est_hours ?? 0;
@@ -1330,6 +1344,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         id: Number(document.getElementById('edit-id').value),
         title: document.getElementById('edit-title').value,
         request_type: document.getElementById('edit-request-type').value,
+        status: document.getElementById('edit-status').value,
         entity: document.getElementById('edit-entity').value,
         requested_by: document.getElementById('edit-requested-by').value,
         est_hours: Number(document.getElementById('edit-est-hours').value),

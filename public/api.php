@@ -395,6 +395,9 @@ try {
         $title = trim($data['title'] ?? $orig['title']);
         $rawType = $data['request_type'] ?? ($orig['request_type'] ?? 'project');
         $requestType = in_array($rawType, ['breakfix', 'task'], true) ? $rawType : 'project';
+        $allowedStatuses = ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed', 'billed', 'non_billable'];
+        $rawStatus = $data['status'] ?? $orig['status'];
+        $status = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : $orig['status'];
         $entity = trim($data['entity'] ?? $orig['entity']);
         $reqBy = trim($data['requested_by'] ?? $orig['requested_by']);
         $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);
@@ -413,6 +416,7 @@ try {
         $origRawType = $orig['request_type'] ?? 'project';
         $origType = in_array($origRawType, ['breakfix', 'task'], true) ? $origRawType : 'project';
         if ($requestType !== $origType) $changes[] = "Type: {$origType} → {$requestType}";
+        if ($status !== $orig['status']) $changes[] = "Status: {$orig['status']} → {$status}";
         if ($title !== $orig['title']) $changes[] = "Title: \"{$orig['title']}\" → \"{$title}\"";
         if ($entity !== $orig['entity']) $changes[] = "Entity: {$orig['entity']} → {$entity}";
         if ($reqBy !== $orig['requested_by']) $changes[] = "Requested By: {$orig['requested_by']} → {$reqBy}";
@@ -423,13 +427,14 @@ try {
 
         $upd = $db->prepare('
             UPDATE projects
-            SET title = :title, request_type = :rtype, entity = :entity, requested_by = :req, problem_goal = :goal,
+            SET title = :title, request_type = :rtype, status = :status, entity = :entity, requested_by = :req, problem_goal = :goal,
                 scope_details = :scope, est_hours = :hours, hourly_rate = :rate, updated_at = datetime("now")
             WHERE id = :id
         ');
         $upd->execute([
             ':title'  => $title,
             ':rtype'  => $requestType,
+            ':status' => $status,
             ':entity' => $entity,
             ':req'    => $reqBy,
             ':goal'   => $goal,
@@ -438,6 +443,10 @@ try {
             ':rate'   => $hourlyRate,
             ':id'     => $id,
         ]);
+
+        if ($status === 'billed' && $orig['status'] !== 'billed') {
+            $db->prepare('UPDATE time_logs SET billed = 1 WHERE project_id = :id')->execute([':id' => $id]);
+        }
 
         $db->exec("CREATE TABLE IF NOT EXISTS project_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_name TEXT NOT NULL, summary TEXT NOT NULL, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))");
         if (!empty($changes) || $note !== '') {
