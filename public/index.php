@@ -167,7 +167,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <div id="guardrail-banner" class="hidden p-4 rounded-xl border text-sm font-medium"></div>
 
     <!-- TOP KPI CARDS -->
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <section class="grid grid-cols-1 <?= $user['role'] === 'operations' ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4' ?> gap-4">
+      <?php if ($user['role'] !== 'operations'): ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Unbilled WIP</p>
         <p id="kpi-wip" class="text-2xl font-bold text-slate-900 dark:text-white mt-1">$0.00</p>
@@ -178,6 +179,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <p id="kpi-cap" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">$2,000.00</p>
         <p id="kpi-headroom" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Headroom: $0.00</p>
       </div>
+      <?php endif; ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Queue</p>
         <p id="kpi-active" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0</p>
@@ -194,10 +196,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
       <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
+      <?php if ($user['role'] !== 'operations'): ?>
       <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <?php endif; ?>
       <button onclick="switchTab('client-actions')" id="tab-btn-client-actions" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Waiting on Client <span id="client-actions-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
-      <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
+      <?php if (in_array($user['role'], ['admin', 'operations', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
       <?php if ($user['role'] === 'admin'): ?>
@@ -223,7 +227,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <th class="py-3 px-3">Status</th>
               <th class="py-3 px-3">ROI Score (1–3)</th>
               <th class="py-3 px-3">Hours (Logged / Est)</th>
+              <?php if ($user['role'] !== 'operations'): ?>
               <th class="py-3 px-3">Unbilled WIP</th>
+              <?php endif; ?>
               <th class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -258,7 +264,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <th class="py-3 px-3">Entity</th>
               <th class="py-3 px-3">Status</th>
               <th class="py-3 px-3">Hours (Logged / Est)</th>
+              <?php if ($user['role'] !== 'operations'): ?>
               <th class="py-3 px-3">Unbilled WIP</th>
+              <?php endif; ?>
               <th class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -333,7 +341,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     <!-- TAB: WAITING ON CLIENT -->
     <section id="tab-client-actions" class="hidden space-y-4">
-      <?php if ($user['role'] === 'admin'): ?>
+      <?php if (in_array($user['role'], ['admin', 'operations'], true)): ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm dark:shadow-none">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Post Item Waiting on Client</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Track blockers, approvals, or account funding needed from the client before work can proceed.</p>
@@ -493,7 +501,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
             <input type="number" step="0.01" min="0" name="est_hours" placeholder="e.g., 0.25" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           </div>
-          <?php if ($user['role'] === 'admin'): ?>
+          <?php if (in_array($user['role'], ['admin', 'operations'], true)): ?>
           <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pb-2 cursor-pointer">
             <input type="checkbox" name="require_client_approval" value="1" class="rounded bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-indigo-600" />
             <span>Require client approval first</span>
@@ -546,6 +554,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <input type="text" name="name" required placeholder="Full Name" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           <select name="role" class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
             <option value="client">Client (Submit &amp; View)</option>
+            <option value="operations">Operations (Full Access, No Billing)</option>
             <option value="billing">Billing (Invoices &amp; Deposits)</option>
             <option value="admin">Admin (Full Control)</option>
           </select>
@@ -703,10 +712,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function buildRowActions(p, isBreakfix) {
       let actions = '';
-      if (p.status === 'pending_approval' && (ROLE === 'admin' || ROLE === 'client')) {
+      if (p.status === 'pending_approval' && ['admin', 'operations', 'client'].includes(ROLE)) {
         actions += `<button onclick="approveProject(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium mr-1" title="Approve & move to Active Queue">Approve</button>`;
       }
-      if (ROLE === 'admin') {
+      if (ROLE === 'admin' || ROLE === 'operations') {
         actions += `<button onclick="openEditModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Edit details & view change log">Edit</button>`;
         if (!isBreakfix) {
           actions += `<button onclick="openScoreModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
@@ -715,16 +724,22 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           actions += `<button onclick="logTime(${p.id}, null)" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Log custom minutes (e.g., 5m or 8m)">+ Time</button>`;
           actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
           actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1" title="Log 1 hour">+1h</button>`;
-          actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
-          actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed">Complete</button>`;
+          if (ROLE === 'admin') {
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          }
         } else if (p.status === 'completed') {
-          actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          if (ROLE === 'admin') {
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          }
           actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
         }
-        if (p.status === 'non_billable') {
-          actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
-        } else if (p.status !== 'billed') {
-          actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
+        if (ROLE === 'admin') {
+          if (p.status === 'non_billable') {
+            actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
+          } else if (p.status !== 'billed') {
+            actions += `<button onclick="setStatus(${p.id}, 'non_billable', 'na')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs mr-1" title="Dismiss as Non-Billable">Non-Billable</button>`;
+          }
         }
       } else if (p.deposit_status === 'required' && p.status !== 'active') {
         actions += `<button onclick="approveDeposit(${p.id})" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Approve 50% Deposit</button>`;
@@ -738,11 +753,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const closedPill = ['completed', 'billed', 'non_billable'].includes(p.status)
         ? `<span style="white-space: nowrap;" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800" title="Closed / Locked">&#128274; Closed</span>`
         : '';
-      const partialBillPill = (!['completed', 'billed', 'non_billable'].includes(p.status) && Number(p.billed_hours || 0) > 0)
+      const hideBilling = (ROLE === 'operations');
+      const partialBillPill = (!hideBilling && !['completed', 'billed', 'non_billable'].includes(p.status) && Number(p.billed_hours || 0) > 0)
         ? `<span style="white-space: nowrap;" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800" title="${p.billed_hours}h already billed in FreshBooks (${p.unbilled_hours}h unbilled)">Partially Billed</span>`
         : '';
       let fbBadge = '';
-      if (p.fb_invoice_number || p.freshbooks_invoice_id) {
+      if (!hideBilling && (p.fb_invoice_number || p.freshbooks_invoice_id)) {
         const invLabel = p.fb_invoice_number ? `FB #${escapeHtml(p.fb_invoice_number)}` : `FB Inv`;
         const invStatus = p.fb_invoice_status ? ` (${escapeHtml(p.fb_invoice_status)})` : '';
         const invColorMap = {
@@ -761,14 +777,19 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function renderDashboard() {
       const { settings, unbilled_wip, projects, users } = STATE;
-      const cap = settings.wip_cap_usd;
-      const headroom = cap - unbilled_wip;
-      const capReached = unbilled_wip >= cap;
+      const cap = Number(settings.wip_cap_usd || 0);
+      const wipVal = Number(unbilled_wip || 0);
+      const headroom = cap - wipVal;
+      const capReached = (ROLE !== 'operations') && cap > 0 && wipVal >= cap;
 
-      document.getElementById('kpi-wip').textContent = fmtMoney(unbilled_wip);
-      document.getElementById('kpi-wip-sub').textContent = capReached ? 'WIP cap reached — new work paused' : 'Within active WIP threshold';
-      document.getElementById('kpi-cap').textContent = fmtMoney(cap);
-      document.getElementById('kpi-headroom').textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
+      const kpiWipEl = document.getElementById('kpi-wip');
+      const kpiWipSubEl = document.getElementById('kpi-wip-sub');
+      const kpiCapEl = document.getElementById('kpi-cap');
+      const kpiHeadroomEl = document.getElementById('kpi-headroom');
+      if (kpiWipEl) kpiWipEl.textContent = fmtMoney(wipVal);
+      if (kpiWipSubEl) kpiWipSubEl.textContent = capReached ? 'WIP cap reached — new work paused' : 'Within active WIP threshold';
+      if (kpiCapEl) kpiCapEl.textContent = fmtMoney(cap);
+      if (kpiHeadroomEl) kpiHeadroomEl.textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
 
       const standardProjects = projects.filter(p => (p.request_type || 'project') === 'project');
       const breakfixTasks = projects.filter(p => p.request_type === 'breakfix' || p.request_type === 'task');
@@ -790,13 +811,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('kpi-backlog').textContent = backlogCount;
 
       const banner = document.getElementById('guardrail-banner');
-      if (settings.overdue_lock) {
+      if (ROLE === 'operations') {
+        banner.classList.add('hidden');
+      } else if (settings.overdue_lock) {
         banner.className = 'p-4 rounded-xl border text-sm font-medium bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200';
         banner.textContent = 'BILLING HOLD: FreshBooks reports an overdue invoice. New feature work is paused until the balance clears (Break / Fix items remain prioritized).';
         banner.classList.remove('hidden');
       } else if (capReached) {
         banner.className = 'p-4 rounded-xl border text-sm font-medium bg-amber-50 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200';
-        banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(unbilled_wip)} / ${fmtMoney(cap)}): New feature tasks will queue in Backlog until current WIP is invoiced (Break / Fix items remain prioritized).`;
+        banner.textContent = `WIP GUARDRAIL REACHED (${fmtMoney(wipVal)} / ${fmtMoney(cap)}): New feature tasks will queue in Backlog until current WIP is invoiced (Break / Fix items remain prioritized).`;
         banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
@@ -951,7 +974,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 ${!isResolved
                   ? `<button type="button" onclick="openResolveClientActionModal(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">Mark Done</button>`
                   : `<button type="button" onclick="reopenClientAction(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs">Reopen</button>`}
-                ${ROLE === 'admin'
+                ${(ROLE === 'admin' || ROLE === 'operations')
                   ? `<button type="button" onclick="openEditClientActionModal(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs">Edit</button>
                      <button type="button" onclick="deleteClientAction(${Number(ca.id)}, '${escapeHtml(ca.title).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs">Delete</button>`
                   : ''}
@@ -962,6 +985,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
 
       const isClosedStatus = (s) => ['completed', 'billed', 'non_billable'].includes(s);
+      const hideBilling = (ROLE === 'operations');
 
       // Render Project Queue (ROI-scored projects only)
       const tbody = document.getElementById('projects-tbody');
@@ -995,23 +1019,23 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
             <td class="py-3.5 px-3">
               ${renderStatusBadge(p, badgeColors)}
-              ${p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
-              ${p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
+              ${!hideBilling && p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
+              ${!hideBilling && p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
             <td class="py-3.5 px-3">${scoreHtml}</td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
               <div>${p.logged_hours}h / ${p.est_hours}h</div>
-              <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>
+              ${!hideBilling ? `<div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>` : ''}
             </td>
-            <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
+            ${!hideBilling ? `<td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
               <div>${fmtMoney(p.unbilled_wip)}</div>
               ${p.unbilled_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
               ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
-            </td>
+            </td>` : ''}
             <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
           </tr>
         `;
-      }).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No open projects in queue.</td></tr>';
+      }).join('') : `<tr><td colspan="${hideBilling ? 6 : 7}" class="py-6 text-center text-xs text-slate-400">No open projects in queue.</td></tr>`;
 
       // Render Break / Fix & Tasks Tab
       const tasksTbody = document.getElementById('tasks-tbody');
@@ -1049,17 +1073,17 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </td>
               <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
                 <div>${p.logged_hours}h / ${p.est_hours}h</div>
-                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>
+                ${!hideBilling ? `<div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Est. ${fmtMoney((p.est_hours || 0) * (p.hourly_rate || 90))} <span class="text-[10px] opacity-80">(@ $${Number(p.hourly_rate || 90)}/h)</span></div>` : ''}
               </td>
-              <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
+              ${!hideBilling ? `<td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
                 <div>${fmtMoney(p.unbilled_wip)}</div>
                 ${p.unbilled_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
                 ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
-              </td>
+              </td>` : ''}
               <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
             </tr>
           `;
-        }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].</td></tr>';
+        }).join('') : `<tr><td colspan="${hideBilling ? 5 : 6}" class="py-6 text-center text-xs text-slate-400">No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].</td></tr>`;
       }
 
       if (ROLE === 'admin') {
@@ -1397,8 +1421,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <option value="backlog">Backlog</option>
               <option value="waiting_deposit">Waiting Deposit</option>
               <option value="completed">Completed</option>
+              <?php if ($user['role'] === 'admin'): ?>
               <option value="billed">Billed</option>
               <option value="non_billable">Non-Billable</option>
+              <?php endif; ?>
             </select>
           </div>
           <div>
@@ -1409,10 +1435,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estimated Hours</label>
             <input type="number" step="0.01" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
+          <?php if ($user['role'] !== 'operations'): ?>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($) <span id="edit-cost-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
             <input type="number" step="1" min="0" id="edit-hourly-rate" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
+          <?php endif; ?>
         </div>
 
         <div>
@@ -1457,7 +1485,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('edit-entity').value = p.entity || 'ICSC';
       document.getElementById('edit-requested-by').value = p.requested_by || '';
       document.getElementById('edit-est-hours').value = p.est_hours ?? 0;
-      document.getElementById('edit-hourly-rate').value = p.hourly_rate ?? 90;
+      const rateInput = document.getElementById('edit-hourly-rate');
+      if (rateInput) rateInput.value = p.hourly_rate ?? 90;
       document.getElementById('edit-problem-goal').value = p.problem_goal || '';
       document.getElementById('edit-scope-details').value = p.scope_details || '';
       document.getElementById('edit-note').value = '';
@@ -1490,10 +1519,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function updateEditCostPreview() {
+      const el = document.getElementById('edit-cost-preview');
+      if (!el || ROLE === 'operations') return;
       const hrs = Number(document.getElementById('edit-est-hours')?.value || 0);
       const rate = Number(document.getElementById('edit-hourly-rate')?.value || 0);
-      const el = document.getElementById('edit-cost-preview');
-      if (el) el.textContent = `• Est. ${fmtMoney(hrs * rate)}`;
+      el.textContent = `• Est. ${fmtMoney(hrs * rate)}`;
     }
 
     function closeEditModal() {
@@ -1502,6 +1532,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     async function submitEditProject(e) {
       e.preventDefault();
+      const rateEl = document.getElementById('edit-hourly-rate');
       const payload = {
         id: Number(document.getElementById('edit-id').value),
         title: document.getElementById('edit-title').value,
@@ -1510,7 +1541,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         entity: document.getElementById('edit-entity').value,
         requested_by: document.getElementById('edit-requested-by').value,
         est_hours: Number(document.getElementById('edit-est-hours').value),
-        hourly_rate: Number(document.getElementById('edit-hourly-rate').value),
+        ...(rateEl ? { hourly_rate: Number(rateEl.value) } : {}),
         problem_goal: document.getElementById('edit-problem-goal').value,
         scope_details: document.getElementById('edit-scope-details').value,
         edit_note: document.getElementById('edit-note').value

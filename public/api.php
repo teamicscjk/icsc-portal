@@ -143,17 +143,33 @@ try {
             $clientActions = [];
         }
 
+        $hideBilling = ($user['role'] === 'operations');
+        if ($hideBilling) {
+            $invoices = [];
+            $unbilledLogs = [];
+            foreach ($projects as &$p) {
+                $p['hourly_rate'] = null;
+                $p['unbilled_wip'] = null;
+                $p['fb_invoice_local_id'] = null;
+                $p['fb_invoice_number'] = null;
+                $p['fb_invoice_status'] = null;
+                $p['freshbooks_invoice_id'] = null;
+                $p['deposit_status'] = 'na';
+            }
+            unset($p);
+        }
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
-                'wip_cap_usd'            => (float)($settings['wip_cap_usd'] ?? 2000),
-                'default_rate_usd'       => (float)($settings['default_rate_usd'] ?? 90),
+                'wip_cap_usd'            => $hideBilling ? null : (float)($settings['wip_cap_usd'] ?? 2000),
+                'default_rate_usd'       => $hideBilling ? null : (float)($settings['default_rate_usd'] ?? 90),
                 'active_score_threshold' => (int)($settings['active_score_threshold'] ?? 15),
-                'overdue_lock'           => ($settings['overdue_lock'] ?? '0') === '1',
-                'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
+                'overdue_lock'           => $hideBilling ? false : (($settings['overdue_lock'] ?? '0') === '1'),
+                'billing_notify_email'   => $hideBilling ? '' : ($settings['billing_notify_email'] ?? 'billing@team-icsc.com'),
                 'last_fb_sync'           => $settings['last_fb_sync'] ?? '',
             ],
-            'unbilled_wip'   => round($unbilledWip, 2),
+            'unbilled_wip'   => $hideBilling ? null : round($unbilledWip, 2),
             'projects'       => $projects,
             'invoices'       => $invoices,
             'unbilled_logs'  => $unbilledLogs,
@@ -164,7 +180,7 @@ try {
     }
 
     if ($action === 'create_project' && $method === 'POST') {
-        $user = require_auth(['admin', 'client']);
+        $user = require_auth(['admin', 'operations', 'client']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
         $title = trim($data['title'] ?? '');
@@ -206,7 +222,7 @@ try {
         } elseif ($isTaskOrBreakfix) {
             $status = 'active';
             $deposit = 'na';
-        } elseif ($user['role'] === 'admin' && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
+        } elseif (in_array($user['role'], ['admin', 'operations'], true) && $rev !== null && $spd !== null && $sav !== null && $cx !== null && $upt !== null) {
             $total = ($rev * 2) + ($spd * 2) + $sav + $cx + $upt;
             if ($total >= $threshold) {
                 $status = 'active';
@@ -248,7 +264,7 @@ try {
     }
 
     if ($action === 'score_project' && $method === 'POST') {
-        require_auth(['admin']);
+        require_auth(['admin', 'operations']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
 
@@ -296,7 +312,7 @@ try {
     }
 
     if ($action === 'log_time' && $method === 'POST') {
-        require_auth(['admin']);
+        require_auth(['admin', 'operations']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $projectId = (int)($data['project_id'] ?? 0);
         $hours = (float)($data['hours'] ?? 0);
@@ -319,11 +335,11 @@ try {
     }
 
     if ($action === 'update_project_status' && $method === 'POST') {
-        $user = require_auth(['admin', 'client', 'billing']);
+        $user = require_auth(['admin', 'operations', 'client', 'billing']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
 
-        if ($user['role'] !== 'admin') {
+        if (!in_array($user['role'], ['admin', 'operations'], true)) {
             if (($data['deposit_status'] ?? '') === 'paid') {
                 $stmt = $db->prepare('UPDATE projects SET deposit_status = "paid", status = "active", updated_at = datetime("now") WHERE id = :id');
                 $stmt->execute([':id' => $id]);
@@ -337,6 +353,11 @@ try {
 
         $status = $data['status'] ?? 'active';
         $deposit = $data['deposit_status'] ?? 'na';
+        if ($user['role'] === 'operations' && in_array($status, ['billed', 'non_billable'], true)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Billing status changes require admin access']);
+            exit;
+        }
         $stmt = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
         $stmt->execute([':status' => $status, ':dep' => $deposit, ':id' => $id]);
 
@@ -378,7 +399,7 @@ try {
     }
 
     if ($action === 'approve_project' && $method === 'POST') {
-        require_auth(['admin', 'client']);
+        require_auth(['admin', 'operations', 'client']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
 
@@ -418,7 +439,7 @@ try {
     }
 
     if ($action === 'project_logs' && $method === 'GET') {
-        require_auth(['admin', 'client', 'billing']);
+        require_auth(['admin', 'operations', 'client', 'billing']);
         $projectId = (int)($_GET['project_id'] ?? 0);
         $db->exec("CREATE TABLE IF NOT EXISTS project_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_name TEXT NOT NULL, summary TEXT NOT NULL, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))");
         $stmt = $db->prepare('SELECT id, user_name, summary, note, created_at FROM project_logs WHERE project_id = :pid ORDER BY id DESC');
@@ -428,7 +449,7 @@ try {
     }
 
     if ($action === 'edit_project' && $method === 'POST') {
-        $user = require_auth(['admin']);
+        $user = require_auth(['admin', 'operations']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
 
@@ -444,7 +465,9 @@ try {
         $title = trim($data['title'] ?? $orig['title']);
         $rawType = $data['request_type'] ?? ($orig['request_type'] ?? 'project');
         $requestType = in_array($rawType, ['breakfix', 'task'], true) ? $rawType : 'project';
-        $allowedStatuses = ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed', 'billed', 'non_billable'];
+        $allowedStatuses = $user['role'] === 'operations'
+            ? ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed']
+            : ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed', 'billed', 'non_billable'];
         $rawStatus = $data['status'] ?? $orig['status'];
         $status = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : $orig['status'];
         $entity = trim($data['entity'] ?? $orig['entity']);
@@ -452,7 +475,9 @@ try {
         $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);
         $scope = trim($data['scope_details'] ?? ($orig['scope_details'] ?? ''));
         $estHours = max(0, (float)($data['est_hours'] ?? $orig['est_hours']));
-        $hourlyRate = max(0, (float)($data['hourly_rate'] ?? $orig['hourly_rate']));
+        $hourlyRate = $user['role'] === 'operations'
+            ? (float)$orig['hourly_rate']
+            : max(0, (float)($data['hourly_rate'] ?? $orig['hourly_rate']));
         $note = trim($data['edit_note'] ?? '');
 
         if ($title === '' || $goal === '') {
@@ -588,7 +613,7 @@ try {
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $email = strtolower(trim($data['email'] ?? ''));
         $name = trim($data['name'] ?? '');
-        $role = in_array($data['role'] ?? '', ['admin', 'client', 'billing'], true) ? $data['role'] : 'client';
+        $role = in_array($data['role'] ?? '', ['admin', 'client', 'billing', 'operations'], true) ? $data['role'] : 'client';
         $active = !empty($data['active']) ? 1 : 0;
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -620,7 +645,7 @@ try {
     }
 
     if ($action === 'create_client_action' && $method === 'POST') {
-        $user = require_auth(['admin']);
+        $user = require_auth(['admin', 'operations']);
         ensure_client_actions_table($db);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $title = trim($data['title'] ?? '');
@@ -652,7 +677,7 @@ try {
     }
 
     if ($action === 'update_client_action' && $method === 'POST') {
-        require_auth(['admin']);
+        require_auth(['admin', 'operations']);
         ensure_client_actions_table($db);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
@@ -689,7 +714,7 @@ try {
     }
 
     if ($action === 'resolve_client_action' && $method === 'POST') {
-        $user = require_auth(['admin', 'client', 'billing']);
+        $user = require_auth(['admin', 'operations', 'client', 'billing']);
         ensure_client_actions_table($db);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
@@ -730,7 +755,7 @@ try {
     }
 
     if ($action === 'delete_client_action' && $method === 'POST') {
-        require_auth(['admin']);
+        require_auth(['admin', 'operations']);
         ensure_client_actions_table($db);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
