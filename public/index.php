@@ -828,15 +828,17 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No unbilled work logged yet.</td></tr>';
       }
 
+      const isClosedStatus = (s) => ['completed', 'billed', 'non_billable'].includes(s);
+
       // Render Project Queue (ROI-scored projects only)
       const tbody = document.getElementById('projects-tbody');
-      const archivedProjects = standardProjects.filter(p => p.status === 'billed' || p.status === 'non_billable');
+      const archivedProjects = standardProjects.filter(p => isClosedStatus(p.status));
       const archCountEl = document.getElementById('archived-count');
       if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
       const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
       const visibleProjects = showArchived
         ? standardProjects
-        : standardProjects.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+        : standardProjects.filter(p => !isClosedStatus(p.status));
       const filterSumEl = document.getElementById('queue-filter-summary');
       if (filterSumEl) {
         filterSumEl.textContent = showArchived
@@ -851,10 +853,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const actions = buildRowActions(p, false);
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-            <td class="py-3.5 px-4">
-              <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
-              ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
+            <td class="py-3.5 px-4 max-w-md">
+              <div class="font-medium text-slate-900 dark:text-white break-words"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(p.problem_goal)}</div>
+              ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
               <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
             </td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
@@ -873,15 +875,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
               ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
             </td>
-            <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
+            <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
           </tr>
         `;
       }).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No open projects in queue.</td></tr>';
 
       // Render Break / Fix & Tasks Tab
       const tasksTbody = document.getElementById('tasks-tbody');
-      const archivedTasks = breakfixTasks.filter(p => p.status === 'billed' || p.status === 'non_billable');
-      const openTasks = breakfixTasks.filter(p => p.status !== 'billed' && p.status !== 'non_billable');
+      const archivedTasks = breakfixTasks.filter(p => isClosedStatus(p.status));
+      const openTasks = breakfixTasks.filter(p => !isClosedStatus(p.status));
       const tasksBadge = document.getElementById('tasks-tab-badge');
       if (tasksBadge) tasksBadge.textContent = String(openTasks.length);
       const tasksArchCountEl = document.getElementById('tasks-archived-count');
@@ -902,10 +904,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             : '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 mr-1.5">Task</span>';
           return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-              <td class="py-3.5 px-4">
-                <div class="font-medium text-slate-900 dark:text-white">${typeBadge}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-                <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line">${escapeHtml(p.problem_goal)}</div>
-                ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
+              <td class="py-3.5 px-4 max-w-md">
+                <div class="font-medium text-slate-900 dark:text-white break-words">${typeBadge}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
+                <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(p.problem_goal)}</div>
+                ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
                 <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
               </td>
               <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(p.entity)}</td>
@@ -921,7 +923,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
                 ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
               </td>
-              <td class="py-3.5 px-4 text-right whitespace-nowrap">${actions}</td>
+              <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
             </tr>
           `;
         }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].</td></tr>';
