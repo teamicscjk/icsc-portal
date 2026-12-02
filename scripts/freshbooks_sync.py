@@ -436,7 +436,7 @@ def sync_projects_and_time(
                 if not te_id:
                     continue
                 is_billed = 1 if te.get("billed") else 0
-                duration_hrs = round(float(te.get("duration") or 0) / 3600.0, 2)
+                duration_hrs = round(float(te.get("duration") or 0) / 3600.0, 4)
                 note = str(te.get("note") or "").strip()
                 te_inv_id = str(te.get("invoice_id") or "").strip()
 
@@ -473,7 +473,7 @@ def sync_projects_and_time(
                         except Exception as exc:
                             print(f"[{datetime.now().isoformat()}] Failed linking FB time entry {te_id}: {exc}")
 
-                    if int(existing["billed"]) != is_billed or (duration_hrs > 0 and abs(float(existing["hours"]) - duration_hrs) > 0.01):
+                    if int(existing["billed"]) != is_billed or (duration_hrs > 0 and abs(float(existing["hours"]) - duration_hrs) > 0.0001):
                         cur.execute(
                             "UPDATE time_logs SET billed = ?, hours = CASE WHEN ? > 0 THEN ? ELSE hours END WHERE id = ?",
                             (is_billed, duration_hrs, duration_hrs, existing["id"]),

@@ -58,12 +58,14 @@ try {
             $p['hourly_rate'] = (float)$p['hourly_rate'];
             $rt = $p['request_type'] ?? 'project';
             $p['request_type'] = in_array($rt, ['breakfix', 'task'], true) ? $rt : 'project';
-            $p['logged_hours'] = round((float)$p['logged_hours'], 2);
-            $p['unbilled_hours'] = round((float)$p['unbilled_hours'], 2);
-            $p['billed_hours'] = round(max(0.0, $p['logged_hours'] - $p['unbilled_hours']), 2);
-            $p['unbilled_wip'] = in_array($p['status'], ['completed', 'billed', 'non_billable'], true)
+            $rawLogged = (float)$p['logged_hours'];
+            $rawUnbilled = (float)$p['unbilled_hours'];
+            $p['logged_hours'] = round($rawLogged, 2);
+            $p['unbilled_hours'] = round($rawUnbilled, 2);
+            $p['billed_hours'] = round(max(0.0, $rawLogged - $rawUnbilled), 2);
+            $p['unbilled_wip'] = in_array($p['status'], ['billed', 'non_billable'], true)
                 ? 0.0
-                : round($p['unbilled_hours'] * $p['hourly_rate'], 2);
+                : round($rawUnbilled * $p['hourly_rate'], 2);
             $unbilledWip += $p['unbilled_wip'];
         }
         unset($p);

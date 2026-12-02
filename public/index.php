@@ -821,7 +821,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </td>
               <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(l.entity || '—')}</td>
               <td class="py-3 px-3 text-xs text-slate-700 dark:text-slate-300 max-w-md whitespace-pre-line">${escapeHtml(l.note || '—')}</td>
-              <td class="py-3 px-3 text-xs text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${Number(l.hours || 0)}h</td>
+              <td class="py-3 px-3 text-xs text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${Number(l.hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
               <td class="py-3 px-4 text-xs text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(l.amount || 0)}</td>
             </tr>
           `;
@@ -872,7 +872,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </td>
             <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
               <div>${fmtMoney(p.unbilled_wip)}</div>
-              ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+              ${p.unbilled_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
               ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
             </td>
             <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
@@ -920,7 +920,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </td>
               <td class="py-3.5 px-3 font-medium text-slate-900 dark:text-white">
                 <div>${fmtMoney(p.unbilled_wip)}</div>
-                ${p.unbilled_hours > 0 && !['completed', 'billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
+                ${p.unbilled_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">${p.unbilled_hours}h unbilled</div>` : ''}
                 ${p.billed_hours > 0 && !['billed', 'non_billable'].includes(p.status) ? `<div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-normal">${p.billed_hours}h billed</div>` : ''}
               </td>
               <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
