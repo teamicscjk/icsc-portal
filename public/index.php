@@ -430,7 +430,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
             <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Estimated Hours (Optional)</label>
-            <input type="number" step="0.25" min="0" name="est_hours" placeholder="e.g., 0.25" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+            <input type="number" step="0.01" min="0" name="est_hours" placeholder="e.g., 0.25" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
           </div>
           <?php if ($user['role'] === 'admin'): ?>
           <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pb-2 cursor-pointer">
@@ -539,7 +539,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
         <div>
           <label class="block text-slate-500 dark:text-slate-400 mb-1">Est. Hours</label>
-          <input type="number" step="0.25" min="0" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
+          <input type="number" step="0.01" min="0" id="sc-hours" class="w-full rounded bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 p-2 text-slate-900 dark:text-white" />
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -651,6 +651,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           actions += `<button onclick="openScoreModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
         }
         if (p.status === 'active') {
+          actions += `<button onclick="logTime(${p.id}, null)" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Log custom minutes (e.g., 5m or 8m)">+ Time</button>`;
           actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
           actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1" title="Log 1 hour">+1h</button>`;
           actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed & ready to invoice">Complete</button>`;
@@ -1014,17 +1015,38 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else showToast(data.error || 'Failed to score', 'error');
     }
 
+    function updateLogTimePreview() {
+      const mins = Number(document.getElementById('log-time-minutes')?.value || 0);
+      const badge = document.getElementById('log-time-badge');
+      const preview = document.getElementById('log-time-hours-preview');
+      if (mins > 0) {
+        const hrs = Math.round((mins / 60) * 100) / 100;
+        if (badge) badge.textContent = `+${mins}m`;
+        if (preview) preview.textContent = `= ${hrs}h`;
+      } else {
+        if (badge) badge.textContent = 'Custom';
+        if (preview) preview.textContent = '';
+      }
+    }
+
     function logTime(projectId, hours) {
       const p = (STATE?.projects || []).find(x => Number(x.id) === Number(projectId));
-      const label = hours === 0.25 ? '15m (0.25h)' : `${hours}h`;
       document.getElementById('log-time-project-id').value = String(projectId);
-      document.getElementById('log-time-hours').value = String(hours);
-      document.getElementById('log-time-badge').textContent = `+${label}`;
-      document.getElementById('log-time-project-label').textContent = p ? `${p.code} — ${p.title}` : '';
+      const minsInput = document.getElementById('log-time-minutes');
       const noteInput = document.getElementById('log-time-note');
+      if (hours === null || hours === undefined || hours === '') {
+        minsInput.value = '';
+      } else {
+        minsInput.value = String(Math.round(Number(hours) * 60));
+      }
+      document.getElementById('log-time-project-label').textContent = p ? `${p.code} — ${p.title}` : '';
       noteInput.value = 'Sprint development & testing';
+      updateLogTimePreview();
       document.getElementById('log-time-modal').classList.remove('hidden');
-      setTimeout(() => { noteInput.focus(); noteInput.select(); }, 20);
+      setTimeout(() => {
+        if (!minsInput.value) minsInput.focus();
+        else { noteInput.focus(); noteInput.select(); }
+      }, 20);
     }
 
     function closeLogTimeModal() {
@@ -1035,7 +1057,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       e.preventDefault();
       const btn = document.getElementById('log-time-submit-btn');
       const projectId = Number(document.getElementById('log-time-project-id').value);
-      const hours = Number(document.getElementById('log-time-hours').value);
+      const mins = Number(document.getElementById('log-time-minutes').value);
+      if (!mins || mins <= 0) {
+        showToast('Enter at least 1 minute.', 'error');
+        return;
+      }
+      const hours = Math.round((mins / 60) * 10000) / 10000;
       const note = document.getElementById('log-time-note').value.trim() || 'Sprint development & testing';
       if (btn) { btn.disabled = true; btn.textContent = 'Logging...'; }
       try {
@@ -1245,7 +1272,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estimated Hours</label>
-            <input type="number" step="0.25" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+            <input type="number" step="0.01" min="0" id="edit-est-hours" oninput="updateEditCostPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hourly Rate ($) <span id="edit-cost-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
@@ -1506,7 +1533,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <button type="button" onclick="closeLogTimeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
       </div>
       <input type="hidden" id="log-time-project-id" />
-      <input type="hidden" id="log-time-hours" />
+      <div>
+        <label for="log-time-minutes" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minutes <span id="log-time-hours-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
+        <input type="number" id="log-time-minutes" min="1" step="1" required placeholder="e.g., 5, 8, 15" oninput="updateLogTimePreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
       <div>
         <label for="log-time-note" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Work Note</label>
         <input type="text" id="log-time-note" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
