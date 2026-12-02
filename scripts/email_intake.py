@@ -93,6 +93,8 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
 
     if re.search(r"\[(BREAK[-\s]?FIX|FIX|BUG)\]", subject, re.I):
         request_type = "breakfix"
+    elif re.search(r"\[TASK\]", subject, re.I):
+        request_type = "task"
 
     if re.search(r"\[(3L|Three\s*Lanterns)\]", subject, re.I):
         entity = "Three Lanterns"
@@ -100,11 +102,14 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
         entity = "Both"
 
     hrs_match = re.search(r"\[(\d+(?:\.\d+)?)\s*h(?:rs?)?\]", subject, re.I)
+    mins_match = re.search(r"\[(\d+(?:\.\d+)?)\s*m(?:ins?)?\]", subject, re.I)
     if hrs_match:
         est_hours = float(hrs_match.group(1))
+    elif mins_match:
+        est_hours = round(float(mins_match.group(1)) / 60.0, 2)
 
     clean = re.sub(
-        r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*h(?:rs?)?)\]",
+        r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
         "",
         subject,
         flags=re.I,
@@ -245,13 +250,18 @@ def ingest_message(raw_bytes: bytes, env: dict | None = None) -> bool:
     ).fetchone()[0]
     code = f"{prefix}-{next_num:03d}"
     status = "active" if is_task else "intake"
+    rate_row = cur.execute("SELECT value FROM settings WHERE key = 'default_rate_usd' LIMIT 1").fetchone()
+    try:
+        hourly_rate = float(rate_row[0]) if rate_row else 90.0
+    except (TypeError, ValueError):
+        hourly_rate = 90.0
 
     cur.execute(
         """
-        INSERT INTO projects (code, title, request_type, entity, requested_by, problem_goal, scope_details, status, est_hours, source_message_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO projects (code, title, request_type, entity, requested_by, problem_goal, scope_details, status, est_hours, hourly_rate, source_message_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (code, title, request_type, entity, requester, problem_goal, scope_details, status, est_hours, msg_id),
+        (code, title, request_type, entity, requester, problem_goal, scope_details, status, est_hours, hourly_rate, msg_id),
     )
     proj_id = cur.lastrowid
     cur.execute(
