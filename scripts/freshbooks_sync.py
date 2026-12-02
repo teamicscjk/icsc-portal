@@ -419,6 +419,7 @@ def sync_projects_and_time(
     # 3. Pull & reconcile FreshBooks time entries so unbilled & billed time stays accurate in portal
     proj_rows = cur.execute("SELECT id, code, fb_project_id, status, freshbooks_invoice_id FROM projects").fetchall()
     by_fb_pid = {str(p["fb_project_id"]): p["id"] for p in proj_rows if p["fb_project_id"]}
+    by_local_pid_to_fb = {p["id"]: str(p["fb_project_id"]) for p in proj_rows if p["fb_project_id"]}
     by_code = {str(p["code"]).upper(): p["id"] for p in proj_rows if p["code"]}
     te_invoice_by_pid: dict[int, str] = {}
 
@@ -450,10 +451,28 @@ def sync_projects_and_time(
                     te_invoice_by_pid[matched_pid] = te_inv_id
 
                 existing = cur.execute(
-                    "SELECT id, billed, hours FROM time_logs WHERE freshbooks_time_entry_id = ? LIMIT 1",
+                    "SELECT id, project_id, billed, hours FROM time_logs WHERE freshbooks_time_entry_id = ? LIMIT 1",
                     (te_id,),
                 ).fetchone()
                 if existing:
+                    expected_fb_pid = by_local_pid_to_fb.get(existing["project_id"], "")
+                    if expected_fb_pid and not is_billed and fb_pid != expected_fb_pid:
+                        update_te = {
+                            "is_logged": bool(te.get("is_logged", True)),
+                            "duration": int(te.get("duration") or 0),
+                            "started_at": str(te.get("started_at") or ""),
+                            "client_id": int(te.get("client_id") or client_id),
+                            "project_id": int(expected_fb_pid),
+                            "billable": bool(te.get("billable", True)),
+                        }
+                        try:
+                            fb_request(f"{te_url}/{te_id}", env, method="PUT", payload={"time_entry": update_te})
+                            print(f"[{datetime.now().isoformat()}] Linked FB time entry {te_id} -> FB Project #{expected_fb_pid}")
+                        except urllib.error.HTTPError as exc:
+                            print(f"[{datetime.now().isoformat()}] Failed linking FB time entry {te_id} ({exc.code}): {exc.read().decode()}")
+                        except Exception as exc:
+                            print(f"[{datetime.now().isoformat()}] Failed linking FB time entry {te_id}: {exc}")
+
                     if int(existing["billed"]) != is_billed or (duration_hrs > 0 and abs(float(existing["hours"]) - duration_hrs) > 0.01):
                         cur.execute(
                             "UPDATE time_logs SET billed = ?, hours = CASE WHEN ? > 0 THEN ? ELSE hours END WHERE id = ?",
