@@ -786,8 +786,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const kpiWipSubEl = document.getElementById('kpi-wip-sub');
       const kpiCapEl = document.getElementById('kpi-cap');
       const kpiHeadroomEl = document.getElementById('kpi-headroom');
+      const wipHrs = Number(STATE.unbilled_wip_hours || 0);
+      const wipHrsText = `${wipHrs.toFixed(2).replace(/\.00$/, '')}h unbilled`;
       if (kpiWipEl) kpiWipEl.textContent = fmtMoney(wipVal);
-      if (kpiWipSubEl) kpiWipSubEl.textContent = capReached ? 'WIP cap reached — new work paused' : 'Within active WIP threshold';
+      if (kpiWipSubEl) {
+        kpiWipSubEl.textContent = capReached
+          ? `${wipHrsText} • WIP cap reached — new work paused`
+          : `${wipHrsText} • Within active WIP threshold`;
+      }
       if (kpiCapEl) kpiCapEl.textContent = fmtMoney(cap);
       if (kpiHeadroomEl) kpiHeadroomEl.textContent = 'Headroom: ' + fmtMoney(Math.max(0, headroom));
 

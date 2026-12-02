@@ -70,6 +70,7 @@ try {
         ")->fetchAll();
 
         $unbilledWip = 0.0;
+        $unbilledWipHours = 0.0;
         foreach ($projects as &$p) {
             $p['id'] = (int)$p['id'];
             $p['fb_invoice_local_id'] = $p['fb_invoice_local_id'] !== null ? (int)$p['fb_invoice_local_id'] : null;
@@ -83,10 +84,12 @@ try {
             $p['logged_hours'] = round($rawLogged, 2);
             $p['unbilled_hours'] = round($rawUnbilled, 2);
             $p['billed_hours'] = round(max(0.0, $rawLogged - $rawUnbilled), 2);
-            $p['unbilled_wip'] = in_array($p['status'], ['billed', 'non_billable'], true)
-                ? 0.0
-                : round($rawUnbilled * $p['hourly_rate'], 2);
+            $isBillableOpen = !in_array($p['status'], ['billed', 'non_billable'], true);
+            $p['unbilled_wip'] = $isBillableOpen ? round($rawUnbilled * $p['hourly_rate'], 2) : 0.0;
             $unbilledWip += $p['unbilled_wip'];
+            if ($isBillableOpen) {
+                $unbilledWipHours += $rawUnbilled;
+            }
         }
         unset($p);
 
@@ -169,7 +172,8 @@ try {
                 'billing_notify_email'   => $hideBilling ? '' : ($settings['billing_notify_email'] ?? 'billing@team-icsc.com'),
                 'last_fb_sync'           => $settings['last_fb_sync'] ?? '',
             ],
-            'unbilled_wip'   => $hideBilling ? null : round($unbilledWip, 2),
+            'unbilled_wip'       => $hideBilling ? null : round($unbilledWip, 2),
+            'unbilled_wip_hours' => $hideBilling ? null : round($unbilledWipHours, 2),
             'projects'       => $projects,
             'invoices'       => $invoices,
             'unbilled_logs'  => $unbilledLogs,
