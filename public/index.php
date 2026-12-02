@@ -192,21 +192,26 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       </div>
     </section>
 
-    <!-- NAVIGATION TABS -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-      <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Project Queue</button>
-      <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
+    <!-- NAVIGATION TABS & SEARCH -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <button onclick="switchTab('all')" id="tab-btn-all" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">🌐 All</button>
+      <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">📋 Project Queue</button>
+      <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">🔧 Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
       <?php if ($user['role'] !== 'operations'): ?>
-      <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
-      <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">🧾 Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⏱️ Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php endif; ?>
-      <button onclick="switchTab('client-actions')" id="tab-btn-client-actions" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Waiting on Client <span id="client-actions-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('client-actions')" id="tab-btn-client-actions" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⏳ Waiting on Client <span id="client-actions-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'operations', 'client'], true)): ?>
-      <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
+      <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">➕ Submit Request</button>
       <?php endif; ?>
       <?php if ($user['role'] === 'admin'): ?>
-      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Admin & Access Control</button>
+      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⚙️ Admin &amp; Access Control</button>
       <?php endif; ?>
+      <div class="relative w-full sm:w-72 sm:ml-auto">
+        <input type="text" id="portal-search" oninput="onPortalSearch()" placeholder="🔍 Search projects, notes, invoices..." class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 pl-3 pr-8 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button type="button" id="portal-search-clear" onclick="clearPortalSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold">&times;</button>
+      </div>
     </div>
 
     <!-- TAB 1: PROJECT QUEUE -->
@@ -688,11 +693,31 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else showToast(data.error || 'Failed to revert project', 'error');
     }
 
+    let CURRENT_TAB = 'all';
+    const OVERVIEW_TABS = ['queue', 'tasks', 'client-actions', 'unbilled', 'invoices'];
+
+    function onPortalSearch() {
+      const inp = document.getElementById('portal-search');
+      const clr = document.getElementById('portal-search-clear');
+      if (clr) clr.classList.toggle('hidden', !(inp && inp.value.trim().length > 0));
+      if (STATE) renderDashboard();
+    }
+
+    function clearPortalSearch() {
+      const inp = document.getElementById('portal-search');
+      if (inp) inp.value = '';
+      onPortalSearch();
+    }
+
     function switchTab(name) {
-      ['queue', 'tasks', 'invoices', 'unbilled', 'client-actions', 'intake', 'admin'].forEach(t => {
+      CURRENT_TAB = name;
+      ['all', 'queue', 'tasks', 'invoices', 'unbilled', 'client-actions', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
-        if (sec) sec.classList.toggle('hidden', t !== name);
+        if (sec) {
+          const showInAll = (name === 'all' && OVERVIEW_TABS.includes(t) && !(ROLE === 'operations' && (t === 'unbilled' || t === 'invoices')));
+          sec.classList.toggle('hidden', !(t === name || showInAll));
+        }
         if (btn) {
           if (t === name) {
             btn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white';
@@ -701,7 +726,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           }
         }
       });
+      if (STATE && name === 'all') renderDashboard();
     }
+    switchTab('all');
 
     async function loadDashboard() {
       const res = await fetch('/api.php?action=dashboard');
@@ -842,11 +869,23 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         non_billable: 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800'
       };
 
-      const invList = STATE.invoices || [];
-      const openInvoices = invList.filter(i => Number(i.outstanding || 0) > 0 && i.status !== 'paid');
+      const searchQ = (document.getElementById('portal-search')?.value || '').trim().toLowerCase();
+      const matchesQ = (...vals) => !searchQ || vals.some(v => String(v || '').toLowerCase().includes(searchQ));
+      const notesByPid = {};
+      (STATE.unbilled_logs || []).forEach(l => {
+        const pid = Number(l.project_id);
+        if (!notesByPid[pid]) notesByPid[pid] = [];
+        notesByPid[pid].push(l.note || '');
+      });
+
+      const allInvList = STATE.invoices || [];
+      const invList = searchQ
+        ? allInvList.filter(i => matchesQ(i.invoice_number, i.fb_invoice_id, i.status, i.notes, i.lines_json))
+        : allInvList;
+      const openInvoices = allInvList.filter(i => Number(i.outstanding || 0) > 0 && i.status !== 'paid');
       const totalDue = openInvoices.reduce((acc, i) => acc + Number(i.outstanding || 0), 0);
       const invBadge = document.getElementById('invoices-tab-badge');
-      if (invBadge) invBadge.textContent = String(openInvoices.length || invList.length);
+      if (invBadge) invBadge.textContent = String(openInvoices.length || allInvList.length);
       const sumEl = document.getElementById('invoices-summary');
       if (sumEl) {
         sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)`;
@@ -883,12 +922,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               ${inv.payment_url ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Pay</a>` : ''}
             </td>
           </tr>
-        `).join('') : '<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">No synced FreshBooks invoices found.</td></tr>';
+        `).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : 'No synced FreshBooks invoices found.'}</td></tr>`;
       }
 
-      const unbilledLogs = STATE.unbilled_logs || [];
+      const allUnbilledLogs = STATE.unbilled_logs || [];
+      const unbilledLogs = searchQ
+        ? allUnbilledLogs.filter(l => matchesQ(l.code, l.title, l.entity, l.note, l.logged_at))
+        : allUnbilledLogs;
       const unbilledBadge = document.getElementById('unbilled-tab-badge');
-      if (unbilledBadge) unbilledBadge.textContent = String(unbilledLogs.length);
+      if (unbilledBadge) unbilledBadge.textContent = String(allUnbilledLogs.length);
       const unbilledSumEl = document.getElementById('unbilled-summary');
       if (unbilledSumEl) {
         const totHrs = unbilledLogs.reduce((acc, l) => acc + Number(l.hours || 0), 0);
@@ -915,7 +957,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <td class="py-3 px-4 text-xs text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(l.amount || 0)}</td>
             </tr>
           `;
-        }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No unbilled work logged yet.</td></tr>';
+        }).join('') : `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching unbilled work notes.' : 'No unbilled work logged yet.'}</td></tr>`;
       }
 
       const clientActions = STATE.client_actions || [];
@@ -937,7 +979,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const caResolvedCount = document.getElementById('ca-resolved-count');
       if (caResolvedCount) caResolvedCount.textContent = String(resolvedClientActions.length);
       const showResolvedActions = Boolean(document.getElementById('toggle-show-resolved-actions')?.checked);
-      const visibleClientActions = showResolvedActions ? clientActions : openClientActions;
+      const baseClientActions = showResolvedActions ? clientActions : openClientActions;
+      const visibleClientActions = searchQ
+        ? baseClientActions.filter(ca => matchesQ(ca.title, ca.details, ca.client_note, ca.waiting_on, ca.entity, ca.project_code, ca.project_title))
+        : baseClientActions;
       const caSummaryEl = document.getElementById('client-actions-summary');
       if (caSummaryEl) {
         caSummaryEl.textContent = showResolvedActions
@@ -987,11 +1032,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </div>
             </div>
           `;
-        }).join('') : '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">No items currently waiting on the client.</div>';
+        }).join('') : `<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">${searchQ ? 'No matching client action items.' : 'No items currently waiting on the client.'}</div>`;
       }
 
       const isClosedStatus = (s) => ['completed', 'billed', 'non_billable'].includes(s);
       const hideBilling = (ROLE === 'operations');
+      const projectMatches = (p) => matchesQ(p.code, p.title, p.problem_goal, p.scope_details, p.requested_by, p.entity, p.status, ...(notesByPid[Number(p.id)] || []));
 
       // Render Project Queue (ROI-scored projects only)
       const tbody = document.getElementById('projects-tbody');
@@ -999,9 +1045,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const archCountEl = document.getElementById('archived-count');
       if (archCountEl) archCountEl.textContent = String(archivedProjects.length);
       const showArchived = Boolean(document.getElementById('toggle-show-archived')?.checked);
-      const visibleProjects = showArchived
+      const baseProjects = showArchived
         ? standardProjects
         : standardProjects.filter(p => !isClosedStatus(p.status));
+      const visibleProjects = searchQ ? baseProjects.filter(projectMatches) : baseProjects;
       const filterSumEl = document.getElementById('queue-filter-summary');
       if (filterSumEl) {
         filterSumEl.textContent = showArchived
@@ -1041,7 +1088,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
           </tr>
         `;
-      }).join('') : `<tr><td colspan="${hideBilling ? 6 : 7}" class="py-6 text-center text-xs text-slate-400">No open projects in queue.</td></tr>`;
+      }).join('') : `<tr><td colspan="${hideBilling ? 6 : 7}" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching projects.' : 'No open projects in queue.'}</td></tr>`;
 
       // Render Break / Fix & Tasks Tab
       const tasksTbody = document.getElementById('tasks-tbody');
@@ -1052,7 +1099,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const tasksArchCountEl = document.getElementById('tasks-archived-count');
       if (tasksArchCountEl) tasksArchCountEl.textContent = String(archivedTasks.length);
       const showArchivedTasks = Boolean(document.getElementById('toggle-show-archived-tasks')?.checked);
-      const visibleTasks = showArchivedTasks ? breakfixTasks : openTasks;
+      const baseTasks = showArchivedTasks ? breakfixTasks : openTasks;
+      const visibleTasks = searchQ ? baseTasks.filter(projectMatches) : baseTasks;
       const tasksSumEl = document.getElementById('tasks-filter-summary');
       if (tasksSumEl) {
         tasksSumEl.textContent = showArchivedTasks
@@ -1089,7 +1137,28 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <td class="py-3.5 px-4 text-right"><div class="flex flex-wrap justify-end gap-y-1">${actions}</div></td>
             </tr>
           `;
-        }).join('') : `<tr><td colspan="${hideBilling ? 5 : 6}" class="py-6 text-center text-xs text-slate-400">No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].</td></tr>`;
+        }).join('') : `<tr><td colspan="${hideBilling ? 5 : 6}" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching Break / Fix tasks.' : 'No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].'}</td></tr>`;
+      }
+
+      if (CURRENT_TAB === 'all') {
+        const countsByTab = {
+          queue: visibleProjects.length,
+          tasks: visibleTasks.length,
+          'client-actions': visibleClientActions.length,
+          unbilled: unbilledLogs.length,
+          invoices: invList.length
+        };
+        ['queue', 'tasks', 'client-actions', 'unbilled', 'invoices'].forEach(t => {
+          const sec = document.getElementById('tab-' + t);
+          if (!sec) return;
+          if (ROLE === 'operations' && (t === 'unbilled' || t === 'invoices')) {
+            sec.classList.add('hidden');
+          } else if (searchQ) {
+            sec.classList.toggle('hidden', countsByTab[t] === 0);
+          } else {
+            sec.classList.remove('hidden');
+          }
+        });
       }
 
       if (ROLE === 'admin') {
