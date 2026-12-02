@@ -16,6 +16,26 @@ function get_settings_map(PDO $db): array {
     return $map;
 }
 
+function ensure_client_actions_table(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS client_action_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NULL REFERENCES projects(id) ON DELETE SET NULL,
+            entity TEXT NOT NULL DEFAULT 'ICSC',
+            title TEXT NOT NULL,
+            details TEXT NOT NULL DEFAULT '',
+            waiting_on TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'open',
+            client_note TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL DEFAULT '',
+            resolved_by TEXT NOT NULL DEFAULT '',
+            resolved_at TEXT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    ");
+}
+
 try {
     if ($action === 'dashboard' && $method === 'GET') {
         $user = require_auth();
@@ -105,6 +125,24 @@ try {
             $unbilledLogs = [];
         }
 
+        $clientActions = [];
+        try {
+            ensure_client_actions_table($db);
+            $clientActions = $db->query("
+                SELECT c.*, p.code AS project_code, p.title AS project_title
+                FROM client_action_items c
+                LEFT JOIN projects p ON p.id = c.project_id
+                ORDER BY CASE WHEN c.status = 'open' THEN 0 ELSE 1 END, c.id DESC
+            ")->fetchAll();
+            foreach ($clientActions as &$ca) {
+                $ca['id'] = (int)$ca['id'];
+                $ca['project_id'] = $ca['project_id'] !== null ? (int)$ca['project_id'] : null;
+            }
+            unset($ca);
+        } catch (Throwable $e) {
+            $clientActions = [];
+        }
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
@@ -115,11 +153,12 @@ try {
                 'billing_notify_email'   => $settings['billing_notify_email'] ?? 'billing@team-icsc.com',
                 'last_fb_sync'           => $settings['last_fb_sync'] ?? '',
             ],
-            'unbilled_wip'  => round($unbilledWip, 2),
-            'projects'      => $projects,
-            'invoices'      => $invoices,
-            'unbilled_logs' => $unbilledLogs,
-            'users'         => $users,
+            'unbilled_wip'   => round($unbilledWip, 2),
+            'projects'       => $projects,
+            'invoices'       => $invoices,
+            'unbilled_logs'  => $unbilledLogs,
+            'client_actions' => $clientActions,
+            'users'          => $users,
         ]);
         exit;
     }
@@ -576,6 +615,126 @@ try {
             ':active' => $active,
         ]);
 
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'create_client_action' && $method === 'POST') {
+        $user = require_auth(['admin']);
+        ensure_client_actions_table($db);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $title = trim($data['title'] ?? '');
+        $details = trim($data['details'] ?? '');
+        $entity = trim($data['entity'] ?? 'ICSC');
+        $waitingOn = trim($data['waiting_on'] ?? '');
+        $projectId = !empty($data['project_id']) ? (int)$data['project_id'] : null;
+
+        if ($title === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Action title is required']);
+            exit;
+        }
+
+        $stmt = $db->prepare('
+            INSERT INTO client_action_items (project_id, entity, title, details, waiting_on, status, created_by)
+            VALUES (:pid, :entity, :title, :details, :waiting, "open", :cby)
+        ');
+        $stmt->execute([
+            ':pid'     => $projectId,
+            ':entity'  => $entity,
+            ':title'   => $title,
+            ':details' => $details,
+            ':waiting' => $waitingOn,
+            ':cby'     => $user['name'],
+        ]);
+        echo json_encode(['ok' => true, 'id' => (int)$db->lastInsertId()]);
+        exit;
+    }
+
+    if ($action === 'update_client_action' && $method === 'POST') {
+        require_auth(['admin']);
+        ensure_client_actions_table($db);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+        $title = trim($data['title'] ?? '');
+        $details = trim($data['details'] ?? '');
+        $entity = trim($data['entity'] ?? 'ICSC');
+        $waitingOn = trim($data['waiting_on'] ?? '');
+        $projectId = !empty($data['project_id']) ? (int)$data['project_id'] : null;
+        $status = ($data['status'] ?? 'open') === 'resolved' ? 'resolved' : 'open';
+
+        if ($id <= 0 || $title === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Valid ID and title are required']);
+            exit;
+        }
+
+        $stmt = $db->prepare('
+            UPDATE client_action_items
+            SET project_id = :pid, entity = :entity, title = :title, details = :details, waiting_on = :waiting,
+                status = :status, updated_at = datetime("now")
+            WHERE id = :id
+        ');
+        $stmt->execute([
+            ':pid'     => $projectId,
+            ':entity'  => $entity,
+            ':title'   => $title,
+            ':details' => $details,
+            ':waiting' => $waitingOn,
+            ':status'  => $status,
+            ':id'      => $id,
+        ]);
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'resolve_client_action' && $method === 'POST') {
+        $user = require_auth(['admin', 'client', 'billing']);
+        ensure_client_actions_table($db);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+        $status = ($data['status'] ?? 'resolved') === 'open' ? 'open' : 'resolved';
+        $clientNote = trim($data['client_note'] ?? '');
+
+        if ($id <= 0) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Valid ID required']);
+            exit;
+        }
+
+        if ($status === 'resolved') {
+            $stmt = $db->prepare('
+                UPDATE client_action_items
+                SET status = "resolved",
+                    client_note = CASE WHEN :note != "" THEN :note ELSE client_note END,
+                    resolved_by = :rby,
+                    resolved_at = datetime("now"),
+                    updated_at = datetime("now")
+                WHERE id = :id
+            ');
+            $stmt->execute([':note' => $clientNote, ':rby' => $user['name'], ':id' => $id]);
+        } else {
+            $stmt = $db->prepare('
+                UPDATE client_action_items
+                SET status = "open",
+                    client_note = CASE WHEN :note != "" THEN :note ELSE client_note END,
+                    resolved_by = "",
+                    resolved_at = NULL,
+                    updated_at = datetime("now")
+                WHERE id = :id
+            ');
+            $stmt->execute([':note' => $clientNote, ':id' => $id]);
+        }
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'delete_client_action' && $method === 'POST') {
+        require_auth(['admin']);
+        ensure_client_actions_table($db);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+        $db->prepare('DELETE FROM client_action_items WHERE id = :id')->execute([':id' => $id]);
         echo json_encode(['ok' => true]);
         exit;
     }

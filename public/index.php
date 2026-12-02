@@ -196,6 +196,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
       <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('client-actions')" id="tab-btn-client-actions" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">Waiting on Client <span id="client-actions-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'client'], true)): ?>
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">+ Submit Request</button>
       <?php endif; ?>
@@ -328,6 +329,59 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </tbody>
         </table>
       </div>
+    </section>
+
+    <!-- TAB: WAITING ON CLIENT -->
+    <section id="tab-client-actions" class="hidden space-y-4">
+      <?php if ($user['role'] === 'admin'): ?>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm dark:shadow-none">
+        <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Post Item Waiting on Client</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Track blockers, approvals, or account funding needed from the client before work can proceed.</p>
+        <form id="client-action-form" class="space-y-3">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Action Needed *</label>
+              <input type="text" id="ca-title" required placeholder="e.g., Add funds to eNom for GoDaddy domain migration" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Entity</label>
+              <select id="ca-entity" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
+                <option value="ICSC">ICSC</option>
+                <option value="Three Lanterns">Three Lanterns</option>
+                <option value="Both">Both</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Waiting On (Optional)</label>
+              <input type="text" id="ca-waiting-on" placeholder="e.g., Curtis / Billing" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+            <div class="md:col-span-2">
+              <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Details / Instructions</label>
+              <textarea id="ca-details" rows="2" placeholder="Explain what needs to be done (e.g., We need to migrate domains from GoDaddy to eNom, but funds need to be added to eNom first)." class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-700 dark:text-slate-300 mb-1">Linked Project / Task (Optional)</label>
+              <select id="ca-project-id" class="w-full rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white">
+                <option value="">None / General</option>
+              </select>
+              <button id="ca-submit-btn" type="submit" class="mt-2.5 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold">Post Client Action</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <?php endif; ?>
+
+      <div class="flex items-center justify-between px-1">
+        <span id="client-actions-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open items waiting on client</span>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+          <input type="checkbox" id="toggle-show-resolved-actions" onchange="renderDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+          <span>Show Resolved (<span id="ca-resolved-count">0</span>)</span>
+        </label>
+      </div>
+
+      <div id="client-actions-list" class="space-y-3"></div>
     </section>
 
     <section id="tab-intake" class="hidden max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm dark:shadow-none">
@@ -626,7 +680,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function switchTab(name) {
-      ['queue', 'tasks', 'invoices', 'unbilled', 'intake', 'admin'].forEach(t => {
+      ['queue', 'tasks', 'invoices', 'unbilled', 'client-actions', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) sec.classList.toggle('hidden', t !== name);
@@ -833,6 +887,78 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </tr>
           `;
         }).join('') : '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No unbilled work logged yet.</td></tr>';
+      }
+
+      const clientActions = STATE.client_actions || [];
+      const openClientActions = clientActions.filter(ca => ca.status !== 'resolved');
+      const resolvedClientActions = clientActions.filter(ca => ca.status === 'resolved');
+      const caBadge = document.getElementById('client-actions-tab-badge');
+      if (caBadge) {
+        caBadge.textContent = String(openClientActions.length);
+        caBadge.className = openClientActions.length > 0
+          ? 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold'
+          : 'ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+      }
+      const caProjSelect = document.getElementById('ca-project-id');
+      if (caProjSelect) {
+        const prevVal = caProjSelect.value;
+        caProjSelect.innerHTML = '<option value="">None / General</option>' + projects.map(p => `<option value="${Number(p.id)}">${escapeHtml(p.code)} — ${escapeHtml(p.title)}</option>`).join('');
+        if (prevVal) caProjSelect.value = prevVal;
+      }
+      const caResolvedCount = document.getElementById('ca-resolved-count');
+      if (caResolvedCount) caResolvedCount.textContent = String(resolvedClientActions.length);
+      const showResolvedActions = Boolean(document.getElementById('toggle-show-resolved-actions')?.checked);
+      const visibleClientActions = showResolvedActions ? clientActions : openClientActions;
+      const caSummaryEl = document.getElementById('client-actions-summary');
+      if (caSummaryEl) {
+        caSummaryEl.textContent = showResolvedActions
+          ? `Showing all ${clientActions.length} client action items`
+          : `Showing ${openClientActions.length} open item${openClientActions.length === 1 ? '' : 's'} waiting on client (${resolvedClientActions.length} resolved hidden)`;
+      }
+      const caListEl = document.getElementById('client-actions-list');
+      if (caListEl) {
+        caListEl.innerHTML = visibleClientActions.length ? visibleClientActions.map(ca => {
+          const isResolved = ca.status === 'resolved';
+          const statusBadge = isResolved
+            ? '<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">Resolved</span>'
+            : '<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">Waiting on Client</span>';
+          const projBadge = ca.project_code
+            ? `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-mono bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">${escapeHtml(ca.project_code)}</span>`
+            : '';
+          let createdStr = escapeHtml(ca.created_at || '');
+          if (ca.created_at) {
+            const dt = new Date(String(ca.created_at).replace(' ', 'T') + 'Z');
+            if (!isNaN(dt)) createdStr = dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+          }
+          return `
+            <div class="bg-white dark:bg-slate-900 border ${isResolved ? 'border-slate-200 dark:border-slate-800 opacity-80' : 'border-amber-200/80 dark:border-amber-800/60'} rounded-xl p-4 shadow-sm dark:shadow-none flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div class="space-y-1.5 min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${statusBadge}
+                  <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${escapeHtml(ca.entity || 'ICSC')}</span>
+                  ${projBadge}
+                  ${ca.waiting_on ? `<span class="text-[11px] text-slate-500 dark:text-slate-400">Waiting on: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(ca.waiting_on)}</strong></span>` : ''}
+                </div>
+                <div class="font-semibold text-sm text-slate-900 dark:text-white [overflow-wrap:anywhere]">${escapeHtml(ca.title)}</div>
+                ${ca.details ? `<div class="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(ca.details)}</div>` : ''}
+                ${ca.client_note ? `<div class="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg px-2.5 py-1.5 mt-1 whitespace-pre-line [overflow-wrap:anywhere]"><span class="font-semibold">Client Note:</span> ${escapeHtml(ca.client_note)}</div>` : ''}
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  Posted by ${escapeHtml(ca.created_by || 'Admin')} &bull; ${createdStr}
+                  ${isResolved && ca.resolved_by ? ` &bull; Resolved by ${escapeHtml(ca.resolved_by)}` : ''}
+                </div>
+              </div>
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
+                ${!isResolved
+                  ? `<button type="button" onclick="openResolveClientActionModal(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">Mark Done</button>`
+                  : `<button type="button" onclick="reopenClientAction(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs">Reopen</button>`}
+                ${ROLE === 'admin'
+                  ? `<button type="button" onclick="openEditClientActionModal(${Number(ca.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs">Edit</button>
+                     <button type="button" onclick="deleteClientAction(${Number(ca.id)}, '${escapeHtml(ca.title).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs">Delete</button>`
+                  : ''}
+              </div>
+            </div>
+          `;
+        }).join('') : '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">No items currently waiting on the client.</div>';
       }
 
       const isClosedStatus = (s) => ['completed', 'billed', 'non_billable'].includes(s);
@@ -1611,9 +1737,224 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeEditModal();
         closeScoreModal();
         closeInvoiceModal();
+        closeResolveClientActionModal();
+        closeEditClientActionModal();
         resolveAppConfirm(false);
       }
     });
+  </script>
+
+  <!-- RESOLVE CLIENT ACTION MODAL -->
+  <div id="client-action-resolve-modal" onclick="if(event.target===this) closeResolveClientActionModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitResolveClientAction(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Mark Client Action Done</h3>
+          <p id="ca-resolve-title" class="text-xs text-slate-500 mt-0.5 truncate max-w-xs"></p>
+        </div>
+        <button type="button" onclick="closeResolveClientActionModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+      <input type="hidden" id="ca-resolve-id" />
+      <div>
+        <label for="ca-resolve-note" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Resolution Note (optional)</label>
+        <textarea id="ca-resolve-note" rows="3" placeholder="e.g., Added $250 to eNom account — ready for domain transfers" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeResolveClientActionModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+        <button id="ca-resolve-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold">Mark Resolved</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- EDIT CLIENT ACTION MODAL -->
+  <div id="client-action-edit-modal" onclick="if(event.target===this) closeEditClientActionModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitEditClientAction(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Edit Client Action Item</h3>
+        <button type="button" onclick="closeEditClientActionModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+      <input type="hidden" id="ca-edit-id" />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Action Needed *</label>
+          <input type="text" id="ca-edit-title" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entity</label>
+          <select id="ca-edit-entity" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
+            <option value="ICSC">ICSC</option>
+            <option value="Three Lanterns">Three Lanterns</option>
+            <option value="Both">Both</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Waiting On (optional)</label>
+          <input type="text" id="ca-edit-waiting-on" placeholder="e.g., Curtis, Billing" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Linked Project / Task</label>
+          <select id="ca-edit-project-id" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
+          <select id="ca-edit-status" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white">
+            <option value="open">Waiting on Client</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Details / Instructions</label>
+          <textarea id="ca-edit-details" rows="3" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm text-slate-900 dark:text-white"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeEditClientActionModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Save Changes</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    document.getElementById('client-action-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('ca-submit-btn');
+      const payload = {
+        title: document.getElementById('ca-title').value.trim(),
+        entity: document.getElementById('ca-entity').value,
+        project_id: document.getElementById('ca-project-id').value || null,
+        waiting_on: document.getElementById('ca-waiting-on').value.trim(),
+        details: document.getElementById('ca-details').value.trim()
+      };
+      if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+      try {
+        const res = await fetch('/api.php?action=create_client_action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to post client action');
+        e.target.reset();
+        await loadDashboard();
+        showToast('Client action item posted.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to post client action', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Post Client Action'; }
+      }
+    });
+
+    function openResolveClientActionModal(id) {
+      const item = (STATE?.client_actions || []).find(x => Number(x.id) === Number(id));
+      if (!item) return;
+      document.getElementById('ca-resolve-id').value = String(item.id);
+      document.getElementById('ca-resolve-title').textContent = item.title || '';
+      document.getElementById('ca-resolve-note').value = item.client_note || '';
+      document.getElementById('client-action-resolve-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('ca-resolve-note')?.focus(), 20);
+    }
+    function closeResolveClientActionModal() {
+      document.getElementById('client-action-resolve-modal')?.classList.add('hidden');
+    }
+
+    async function submitResolveClientAction(e) {
+      e.preventDefault();
+      const btn = document.getElementById('ca-resolve-btn');
+      const id = Number(document.getElementById('ca-resolve-id').value);
+      const client_note = document.getElementById('ca-resolve-note').value.trim();
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      try {
+        const res = await fetch('/api.php?action=resolve_client_action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, status: 'resolved', client_note })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to mark resolved');
+        closeResolveClientActionModal();
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Failed to mark resolved', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Mark Resolved'; }
+      }
+    }
+
+    async function reopenClientAction(id) {
+      const res = await fetch('/api.php?action=resolve_client_action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'open' })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else showToast(data.error || 'Failed to reopen', 'error');
+    }
+
+    function openEditClientActionModal(id) {
+      const item = (STATE?.client_actions || []).find(x => Number(x.id) === Number(id));
+      if (!item) return;
+      document.getElementById('ca-edit-id').value = String(item.id);
+      document.getElementById('ca-edit-title').value = item.title || '';
+      document.getElementById('ca-edit-entity').value = item.entity || 'ICSC';
+      document.getElementById('ca-edit-waiting-on').value = item.waiting_on || '';
+      document.getElementById('ca-edit-status').value = item.status || 'open';
+      document.getElementById('ca-edit-details').value = item.details || '';
+      const projSelect = document.getElementById('ca-edit-project-id');
+      if (projSelect) {
+        const opts = ['<option value="">None / General</option>'].concat(
+          (STATE?.projects || []).map(p => `<option value="${Number(p.id)}">${escapeHtml(p.code)} — ${escapeHtml(p.title)}</option>`)
+        );
+        projSelect.innerHTML = opts.join('');
+        projSelect.value = item.project_id ? String(item.project_id) : '';
+      }
+      document.getElementById('client-action-edit-modal').classList.remove('hidden');
+    }
+    function closeEditClientActionModal() {
+      document.getElementById('client-action-edit-modal')?.classList.add('hidden');
+    }
+
+    async function submitEditClientAction(e) {
+      e.preventDefault();
+      const payload = {
+        id: Number(document.getElementById('ca-edit-id').value),
+        title: document.getElementById('ca-edit-title').value.trim(),
+        entity: document.getElementById('ca-edit-entity').value,
+        waiting_on: document.getElementById('ca-edit-waiting-on').value.trim(),
+        project_id: document.getElementById('ca-edit-project-id').value || null,
+        status: document.getElementById('ca-edit-status').value,
+        details: document.getElementById('ca-edit-details').value.trim()
+      };
+      const res = await fetch('/api.php?action=update_client_action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        closeEditClientActionModal();
+        loadDashboard();
+      } else {
+        showToast(data.error || 'Failed to update action item', 'error');
+      }
+    }
+
+    async function deleteClientAction(id, title) {
+      const ok = await appConfirm({
+        title: 'Delete Client Action',
+        message: `Remove "${title}" from the Waiting on Client list?`,
+        confirmText: 'Delete'
+      });
+      if (!ok) return;
+      const res = await fetch('/api.php?action=delete_client_action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) loadDashboard();
+      else showToast(data.error || 'Failed to delete action item', 'error');
+    }
   </script>
   <?php $portalVer = get_portal_version(); ?>
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
