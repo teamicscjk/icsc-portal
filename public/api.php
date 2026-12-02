@@ -316,7 +316,7 @@ try {
     }
 
     if ($action === 'log_time' && $method === 'POST') {
-        require_auth(['admin', 'operations']);
+        require_auth(['admin']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $projectId = (int)($data['project_id'] ?? 0);
         $hours = (float)($data['hours'] ?? 0);
@@ -339,11 +339,11 @@ try {
     }
 
     if ($action === 'update_project_status' && $method === 'POST') {
-        $user = require_auth(['admin', 'operations', 'client', 'billing']);
+        $user = require_auth(['admin', 'client', 'billing']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $id = (int)($data['id'] ?? 0);
 
-        if (!in_array($user['role'], ['admin', 'operations'], true)) {
+        if ($user['role'] !== 'admin') {
             if (($data['deposit_status'] ?? '') === 'paid') {
                 $stmt = $db->prepare('UPDATE projects SET deposit_status = "paid", status = "active", updated_at = datetime("now") WHERE id = :id');
                 $stmt->execute([':id' => $id]);
@@ -357,11 +357,6 @@ try {
 
         $status = $data['status'] ?? 'active';
         $deposit = $data['deposit_status'] ?? 'na';
-        if ($user['role'] === 'operations' && in_array($status, ['billed', 'non_billable'], true)) {
-            http_response_code(403);
-            echo json_encode(['error' => 'Billing status changes require admin access']);
-            exit;
-        }
         $stmt = $db->prepare('UPDATE projects SET status = :status, deposit_status = :dep, updated_at = datetime("now") WHERE id = :id');
         $stmt->execute([':status' => $status, ':dep' => $deposit, ':id' => $id]);
 
@@ -470,10 +465,12 @@ try {
         $rawType = $data['request_type'] ?? ($orig['request_type'] ?? 'project');
         $requestType = in_array($rawType, ['breakfix', 'task'], true) ? $rawType : 'project';
         $allowedStatuses = $user['role'] === 'operations'
-            ? ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed']
+            ? ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit']
             : ['intake', 'pending_approval', 'active', 'backlog', 'waiting_deposit', 'completed', 'billed', 'non_billable'];
         $rawStatus = $data['status'] ?? $orig['status'];
-        $status = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : $orig['status'];
+        $status = ($user['role'] === 'operations' && in_array($orig['status'], ['completed', 'billed', 'non_billable'], true))
+            ? $orig['status']
+            : (in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : $orig['status']);
         $entity = trim($data['entity'] ?? $orig['entity']);
         $reqBy = trim($data['requested_by'] ?? $orig['requested_by']);
         $goal = trim($data['problem_goal'] ?? $orig['problem_goal']);

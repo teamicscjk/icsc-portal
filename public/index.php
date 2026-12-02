@@ -747,21 +747,17 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         if (!isBreakfix) {
           actions += `<button onclick="openScoreModal(${Number(p.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Score</button>`;
         }
-        if (p.status === 'active') {
-          actions += `<button onclick="logTime(${p.id}, null)" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Log custom minutes (e.g., 5m or 8m)">+ Time</button>`;
-          actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
-          actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1" title="Log 1 hour">+1h</button>`;
-          actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed">Complete</button>`;
-          if (ROLE === 'admin') {
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
-          }
-        } else if (p.status === 'completed') {
-          if (ROLE === 'admin') {
-            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
-          }
-          actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
-        }
         if (ROLE === 'admin') {
+          if (p.status === 'active') {
+            actions += `<button onclick="logTime(${p.id}, null)" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Log custom minutes (e.g., 5m or 8m)">+ Time</button>`;
+            actions += `<button onclick="logTime(${p.id}, 0.25)" class="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-400 text-white text-xs mr-1" title="Log 15 minutes (0.25h)">+15m</button>`;
+            actions += `<button onclick="logTime(${p.id}, 1)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs mr-1" title="Log 1 hour">+1h</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'completed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs mr-1" title="Mark work completed">Complete</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+          } else if (p.status === 'completed') {
+            actions += `<button onclick="setStatus(${p.id}, 'billed', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs mr-1" title="Archive as Billed">Mark Billed</button>`;
+            actions += `<button onclick="setStatus(${p.id}, 'active', '${p.deposit_status}')" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs mr-1">Reopen</button>`;
+          }
           if (p.status === 'non_billable') {
             actions += `<button onclick="revertBillable(${p.id}, '${escapeHtml(p.code)}')" class="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium mr-1" title="Revert back to Billable">Make Billable</button>`;
           } else if (p.status !== 'billed') {
@@ -1520,8 +1516,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <option value="active">Active</option>
               <option value="backlog">Backlog</option>
               <option value="waiting_deposit">Waiting Deposit</option>
-              <option value="completed">Completed</option>
               <?php if ($user['role'] === 'admin'): ?>
+              <option value="completed">Completed</option>
               <option value="billed">Billed</option>
               <option value="non_billable">Non-Billable</option>
               <?php endif; ?>
