@@ -270,6 +270,9 @@ try {
         $stmt = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed) VALUES (:pid, :hrs, :note, 0)');
         $stmt->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note]);
 
+        $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+        @exec($bgCmd);
+
         echo json_encode(['ok' => true]);
         exit;
     }
@@ -458,6 +461,11 @@ try {
                 ':summary' => $summary,
                 ':note'    => $note,
             ]);
+        }
+
+        if ($status !== 'non_billable') {
+            $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+            @exec($bgCmd);
         }
 
         echo json_encode(['ok' => true]);
