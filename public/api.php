@@ -305,6 +305,11 @@ try {
             $db->prepare('UPDATE time_logs SET billed = 1 WHERE project_id = :id')->execute([':id' => $id]);
         }
 
+        if (in_array($status, ['billed', 'non_billable', 'active', 'completed'], true)) {
+            $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+            @exec($bgCmd);
+        }
+
         echo json_encode(['ok' => true]);
         exit;
     }
@@ -465,7 +470,7 @@ try {
             ]);
         }
 
-        if ($status !== 'non_billable') {
+        if ($status !== 'non_billable' || !empty($orig['fb_project_id'])) {
             $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
             @exec($bgCmd);
         }

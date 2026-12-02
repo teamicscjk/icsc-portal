@@ -320,12 +320,11 @@ def sync_projects_and_time(
         except Exception as exc:
             print(f"[{datetime.now().isoformat()}] Failed creating FB Project for {p['code']}: {exc}")
 
-    # 1b. Sync title, description, rate, and budget for linked FreshBooks projects if edited or renumbered
+    # 1b. Sync title, description, rate, budget, and archive state for linked FreshBooks projects
     linked_projects = cur.execute("""
-        SELECT id, code, title, problem_goal, scope_details, est_hours, hourly_rate, fb_project_id
+        SELECT id, code, title, problem_goal, scope_details, est_hours, hourly_rate, fb_project_id, status
         FROM projects
         WHERE fb_project_id IS NOT NULL AND fb_project_id != ''
-          AND status != 'non_billable'
     """).fetchall()
     if linked_projects:
         fb_projects_by_id: dict[str, dict] = {}
@@ -351,12 +350,15 @@ def sync_projects_and_time(
                 continue
             desired_body = build_fb_project_payload(p, client_id)
             desired = desired_body["project"]
+            desired_complete = p["status"] in ("billed", "non_billable")
+            desired["complete"] = desired_complete
             remote_title = str(remote.get("title") or "")
             remote_desc = str(remote.get("description") or "")
             remote_rate = round(float(remote.get("rate") or 0), 2)
             desired_rate = round(float(desired["rate"]), 2)
             remote_budget = remote.get("budget")
             desired_budget = desired.get("budget")
+            remote_complete = bool(remote.get("complete"))
             budget_differs = (desired_budget is not None and int(remote_budget or 0) != int(desired_budget))
 
             if (
@@ -364,10 +366,12 @@ def sync_projects_and_time(
                 or remote_desc != desired["description"]
                 or abs(remote_rate - desired_rate) > 0.001
                 or budget_differs
+                or remote_complete != desired_complete
             ):
                 try:
                     fb_request(f"{proj_url}/{fb_pid}", env, method="PUT", payload=desired_body)
-                    print(f"[{datetime.now().isoformat()}] Updated FB Project #{fb_pid} for {p['code']}")
+                    action_lbl = "Archived" if (desired_complete and not remote_complete) else ("Unarchived" if (not desired_complete and remote_complete) else "Updated")
+                    print(f"[{datetime.now().isoformat()}] {action_lbl} FB Project #{fb_pid} for {p['code']}")
                 except urllib.error.HTTPError as exc:
                     print(f"[{datetime.now().isoformat()}] Failed updating FB Project #{fb_pid} ({exc.code}): {exc.read().decode()}")
                 except Exception as exc:
@@ -524,6 +528,12 @@ def sync_projects_and_time(
                 (matched_inv_id, pid),
             )
             auto_billed += 1
+            if p["fb_project_id"]:
+                try:
+                    fb_request(f"{proj_url}/{p['fb_project_id']}", env, method="PUT", payload={"project": {"complete": True}})
+                    print(f"[{datetime.now().isoformat()}] Archived FB Project #{p['fb_project_id']} for {p['code']}")
+                except Exception as exc:
+                    print(f"[{datetime.now().isoformat()}] Failed archiving FB Project #{p['fb_project_id']}: {exc}")
         elif p["status"] in ("completed", "billed") and not p["freshbooks_invoice_id"] and matched_inv_id:
             cur.execute(
                 "UPDATE projects SET freshbooks_invoice_id = ?, updated_at = datetime('now') WHERE id = ?",
