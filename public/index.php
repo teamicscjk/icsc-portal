@@ -1109,7 +1109,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <tr>
             <td class="py-2 px-2 text-slate-900 dark:text-white font-medium">${escapeHtml(u.name)}</td>
             <td class="py-2 px-2 text-slate-600 dark:text-slate-300">${escapeHtml(u.email)}</td>
-            <td class="py-2 px-2 uppercase text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">${escapeHtml(u.role)}</td>
+            <td class="py-2 px-2">
+              <select onchange="changeUserRole(${Number(u.id)}, this.value)" class="rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] uppercase font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer">
+                <option value="client" ${u.role === 'client' ? 'selected' : ''}>CLIENT</option>
+                <option value="operations" ${u.role === 'operations' ? 'selected' : ''}>OPERATIONS</option>
+                <option value="billing" ${u.role === 'billing' ? 'selected' : ''}>BILLING</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>ADMIN</option>
+              </select>
+            </td>
             <td class="py-2 px-2">${Number(u.active) ? '<span class="text-emerald-600 dark:text-emerald-400">Active</span>' : '<span class="text-rose-600 dark:text-rose-400">Revoked</span>'}</td>
             <td class="py-2 px-2 text-slate-500 dark:text-slate-400">${lastLogin}</td>
             <td class="py-2 px-2 text-right">
@@ -1357,6 +1364,24 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (data.ok) { e.target.reset(); loadDashboard(); }
       else showToast(data.error || 'Error saving user', 'error');
     });
+
+    async function changeUserRole(userId, newRole) {
+      const u = (STATE?.users || []).find(x => Number(x.id) === Number(userId));
+      if (!u || u.role === newRole) return;
+      const res = await fetch('/api.php?action=save_user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: u.email, name: u.name, role: newRole, active: Number(u.active) ? 1 : 0 })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast(`Updated ${u.name} to ${newRole.toUpperCase()}.`, 'success');
+        loadDashboard();
+      } else {
+        showToast(data.error || 'Failed to update role', 'error');
+        loadDashboard();
+      }
+    }
 
     async function toggleUser(userOrId) {
       const u = typeof userOrId === 'object' ? userOrId : (STATE?.users || []).find(x => Number(x.id) === Number(userOrId));
