@@ -8,10 +8,14 @@ $action = $input['action'] ?? 'google';
 
 if ($action === 'logout') {
     $_SESSION = [];
+    setcookie(session_name(), '', session_cookie_options(time() - 3600));
     session_destroy();
     echo json_encode(['ok' => true]);
     exit;
 }
+
+$staySignedIn = !empty($input['stay_signed_in']);
+$sessionTtl = $staySignedIn ? STAY_SIGNED_IN_TTL : DEFAULT_SESSION_TTL;
 
 $db = get_db();
 
@@ -26,12 +30,16 @@ if ($action === 'dev_login' && ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1') {
         exit;
     }
     session_regenerate_id(true);
+    $expiresAt = time() + $sessionTtl;
     $_SESSION['user'] = [
         'id'    => (int)$user['id'],
         'email' => $user['email'],
         'name'  => $user['name'],
         'role'  => $user['role'],
     ];
+    $_SESSION['stay_signed_in'] = $staySignedIn;
+    $_SESSION['expires_at'] = $expiresAt;
+    setcookie(session_name(), session_id(), session_cookie_options($expiresAt));
     echo json_encode(['ok' => true, 'user' => $_SESSION['user']]);
     exit;
 }
@@ -77,6 +85,7 @@ $upd->execute([
 ]);
 
 session_regenerate_id(true);
+$expiresAt = time() + $sessionTtl;
 $_SESSION['user'] = [
     'id'         => (int)$user['id'],
     'email'      => $user['email'],
@@ -84,5 +93,8 @@ $_SESSION['user'] = [
     'role'       => $user['role'],
     'avatar_url' => $payload['picture'] ?? $user['avatar_url'],
 ];
+$_SESSION['stay_signed_in'] = $staySignedIn;
+$_SESSION['expires_at'] = $expiresAt;
+setcookie(session_name(), session_id(), session_cookie_options($expiresAt));
 
 echo json_encode(['ok' => true, 'user' => $_SESSION['user']]);

@@ -71,6 +71,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
       <?php endif; ?>
 
+      <label class="mt-4 flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+        <input type="checkbox" id="stay-signed-in" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+        <span>Stay signed in for 30 days <span class="text-slate-400">(default: 8 hours)</span></span>
+      </label>
+
       <?php if ($allowDevLogin): ?>
         <div class="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
           <p class="text-[11px] uppercase tracking-wider text-slate-500 mb-2">Local Dev Quick Sign-In (ALLOW_DEV_LOGIN=1)</p>
@@ -101,10 +106,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     renderThemeIcons();
 
     async function handleGoogleCredential(response) {
+      const staySignedIn = Boolean(document.getElementById('stay-signed-in')?.checked);
       const res = await fetch('/auth_google.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: response.credential })
+        body: JSON.stringify({ credential: response.credential, stay_signed_in: staySignedIn })
       });
       const data = await res.json();
       if (data.ok) {
@@ -116,10 +122,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
     }
     async function devLogin(email) {
+      const staySignedIn = Boolean(document.getElementById('stay-signed-in')?.checked);
       const res = await fetch('/auth_google.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'dev_login', email })
+        body: JSON.stringify({ action: 'dev_login', email, stay_signed_in: staySignedIn })
       });
       const data = await res.json();
       if (data.ok) {

@@ -8,3 +8,4 @@ data/.env.lock
 __pycache__/
 .DS_Store
 .playwright-auth/
+data/sessions/

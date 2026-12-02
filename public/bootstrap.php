@@ -1,9 +1,31 @@
 <?php
 declare(strict_types=1);
 
+const DEFAULT_SESSION_TTL = 8 * 3600;       // 8 hours
+const STAY_SIGNED_IN_TTL  = 30 * 86400;     // 30 days
+
+function session_cookie_options(int $expires = 0): array {
+    return [
+        'expires'  => $expires,
+        'path'     => '/',
+        'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ];
+}
+
 if (session_status() === PHP_SESSION_NONE) {
+    $sessionDir = __DIR__ . '/../data/sessions';
+    if (!is_dir($sessionDir)) {
+        @mkdir($sessionDir, 0700, true);
+    }
+    if (is_dir($sessionDir) && is_writable($sessionDir)) {
+        session_save_path($sessionDir);
+    }
+    ini_set('session.gc_maxlifetime', (string)STAY_SIGNED_IN_TTL);
+    ini_set('session.cookie_lifetime', (string)DEFAULT_SESSION_TTL);
     session_set_cookie_params([
-        'lifetime' => 86400 * 7,
+        'lifetime' => DEFAULT_SESSION_TTL,
         'path'     => '/',
         'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
         'httponly' => true,
@@ -64,7 +86,30 @@ function get_portal_version(): array {
 }
 
 function current_user(): ?array {
-    return $_SESSION['user'] ?? null;
+    $user = $_SESSION['user'] ?? null;
+    if (!$user) {
+        return null;
+    }
+    $now = time();
+    $expiresAt = isset($_SESSION['expires_at']) ? (int)$_SESSION['expires_at'] : 0;
+    if ($expiresAt > 0 && $now > $expiresAt) {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            setcookie(session_name(), '', session_cookie_options($now - 3600));
+            @session_destroy();
+        }
+        return null;
+    }
+    if (!empty($_SESSION['stay_signed_in'])) {
+        if ($expiresAt === 0 || ($expiresAt - $now) < (STAY_SIGNED_IN_TTL - 3600)) {
+            $newExp = $now + STAY_SIGNED_IN_TTL;
+            $_SESSION['expires_at'] = $newExp;
+            if (!headers_sent()) {
+                setcookie(session_name(), session_id(), session_cookie_options($newExp));
+            }
+        }
+    }
+    return $user;
 }
 
 function require_auth(?array $allowedRoles = null): array {
