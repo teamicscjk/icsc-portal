@@ -141,7 +141,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
 <?php else: ?>
   <!-- AUTHENTICATED PORTAL -->
-  <header class="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+  <header id="portal-header" class="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
       <a href="/" class="flex items-center gap-3 hover:opacity-90 transition-opacity" title="Return to main portal">
         <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm text-white">KDS</div>
@@ -193,7 +193,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <!-- NAVIGATION TABS & SEARCH -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div id="portal-nav-sentinel" class="h-0 -mb-6"></div>
+    <div id="portal-nav-bar" class="sticky top-16 z-10 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 transition-shadow">
       <button onclick="switchTab('all')" id="tab-btn-all" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">🌐 All</button>
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">📋 Project Queue</button>
       <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">🔧 Break / Fix &amp; Tasks <span id="tasks-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">0</span></button>
@@ -215,9 +216,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </div>
 
     <!-- TAB 1: PROJECT QUEUE -->
-    <section id="tab-queue" class="space-y-4">
+    <section id="tab-queue" data-anchor="queue" class="space-y-4 scroll-mt-40">
       <div class="flex items-center justify-between px-1">
-        <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
+        <div class="flex items-center gap-2">
+          <span id="queue-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open projects</span>
+          <a href="#queue" onclick="jumpToSection('queue', event)" class="text-[11px] font-mono text-slate-400 hover:text-indigo-500" title="Anchor link to Project Queue">#queue</a>
+        </div>
         <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
           <input type="checkbox" id="toggle-show-archived" onchange="loadDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
           <span>Show Closed / Archived (<span id="archived-count">0</span>)</span>
@@ -253,9 +257,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <!-- TAB 2: BREAK / FIX & TASKS -->
-    <section id="tab-tasks" class="hidden space-y-4">
+    <section id="tab-tasks" data-anchor="tasks" class="hidden space-y-4 scroll-mt-40">
       <div class="flex items-center justify-between px-1">
-        <span id="tasks-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open Break / Fix tasks</span>
+        <div class="flex items-center gap-2">
+          <span id="tasks-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Showing open Break / Fix tasks</span>
+          <a href="#tasks" onclick="jumpToSection('tasks', event)" class="text-[11px] font-mono text-slate-400 hover:text-indigo-500" title="Anchor link to Break / Fix & Tasks">#tasks</a>
+        </div>
         <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
           <input type="checkbox" id="toggle-show-archived-tasks" onchange="renderDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
           <span>Show Closed / Archived (<span id="tasks-archived-count">0</span>)</span>
@@ -282,11 +289,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     <!-- TAB 2: SUBMIT NEW REQUEST -->
     <!-- TAB: INVOICES -->
-    <section id="tab-invoices" class="hidden space-y-4">
+    <section id="tab-invoices" data-anchor="invoices" class="hidden space-y-4 scroll-mt-40">
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services</h2>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services <a href="#invoices" onclick="jumpToSection('invoices', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Invoices">#invoices</a></h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min &bull; <span id="last-sync-label" class="font-medium text-slate-700 dark:text-slate-300">Last synced: —</span></p>
           </div>
           <div class="flex items-center gap-3">
@@ -317,11 +324,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <!-- TAB: UNBILLED WORK & NOTES -->
-    <section id="tab-unbilled" class="hidden space-y-4">
+    <section id="tab-unbilled" data-anchor="unbilled" class="hidden space-y-4 scroll-mt-40">
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm dark:shadow-none">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Unbilled Work &amp; Time Notes</h2>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Unbilled Work &amp; Time Notes <a href="#unbilled" onclick="jumpToSection('unbilled', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Unbilled Work">#unbilled</a></h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Logged time entries not yet billed in FreshBooks</p>
           </div>
           <div id="unbilled-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
@@ -345,10 +352,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     </section>
 
     <!-- TAB: WAITING ON CLIENT -->
-    <section id="tab-client-actions" class="hidden space-y-4">
+    <section id="tab-client-actions" data-anchor="client-actions" class="hidden space-y-4 scroll-mt-40">
       <?php if (in_array($user['role'], ['admin', 'operations'], true)): ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm dark:shadow-none">
-        <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Post Item Waiting on Client</h2>
+        <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Post Item Waiting on Client <a href="#client-actions" onclick="jumpToSection('client-actions', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Waiting on Client">#client-actions</a></h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Track blockers, approvals, or account funding needed from the client before work can proceed.</p>
         <form id="client-action-form" class="space-y-3">
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -2171,6 +2178,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else showToast(data.error || 'Failed to delete action item', 'error');
     }
   </script>
+  <!-- SCROLL TO TOP BUTTON -->
+  <button id="scroll-top-btn" type="button" onclick="scrollToPortalTop()" title="Scroll back to top" class="hidden fixed bottom-6 right-6 z-30 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg transition-all">
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+    <span>Top</span>
+  </button>
+
   <?php $portalVer = get_portal_version(); ?>
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
     <span>KDS Project ROI &amp; WIP Portal &bull; Version <code class="font-mono text-slate-700 dark:text-slate-300"><?= htmlspecialchars($portalVer['version']) ?></code></span>
@@ -2186,6 +2199,60 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         }
       }
     })();
+
+    function updateStickyLayout() {
+      const hdr = document.getElementById('portal-header');
+      const nav = document.getElementById('portal-nav-bar');
+      if (!hdr || !nav) return;
+      const hdrH = hdr.offsetHeight || 64;
+      nav.style.top = hdrH + 'px';
+      const offset = hdrH + (nav.offsetHeight || 56) + 16;
+      document.querySelectorAll('section[data-anchor]').forEach(sec => {
+        sec.style.scrollMarginTop = offset + 'px';
+      });
+    }
+
+    function updateScrollState() {
+      const sentinel = document.getElementById('portal-nav-sentinel');
+      const nav = document.getElementById('portal-nav-bar');
+      const btn = document.getElementById('scroll-top-btn');
+      if (!sentinel || !nav || !btn) return;
+      const hdr = document.getElementById('portal-header');
+      const hdrH = hdr ? hdr.offsetHeight : 64;
+      const passedLine = sentinel.getBoundingClientRect().top < hdrH;
+      nav.classList.toggle('shadow-md', passedLine);
+      btn.classList.toggle('hidden', !passedLine);
+    }
+
+    function scrollToPortalTop() {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function jumpToSection(anchor, ev) {
+      if (ev) ev.preventDefault();
+      if (typeof CURRENT_TAB !== 'undefined' && CURRENT_TAB !== 'all' && ['queue', 'tasks', 'invoices', 'unbilled', 'client-actions'].includes(anchor)) {
+        switchTab('all');
+      }
+      const target = document.querySelector(`section[data-anchor="${anchor}"]`);
+      if (target) {
+        history.replaceState(null, '', '#' + anchor);
+        updateStickyLayout();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    window.addEventListener('resize', updateStickyLayout);
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('hashchange', () => {
+      const h = window.location.hash.replace(/^#/, '');
+      if (h) jumpToSection(h);
+    });
+    updateStickyLayout();
+    updateScrollState();
+    if (window.location.hash) {
+      const h = window.location.hash.replace(/^#/, '');
+      if (h) setTimeout(() => jumpToSection(h), 150);
+    }
   </script>
 </body>
 </html>
