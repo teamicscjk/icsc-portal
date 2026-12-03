@@ -1871,14 +1871,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
   </script>
   <!-- LOG TIME MODAL -->
   <div id="log-time-modal" onclick="if(event.target===this) closeLogTimeModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <form onsubmit="submitLogTime(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+    <form onsubmit="submitLogTime(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
         <div>
           <div class="flex items-center gap-2">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Log Time</h3>
             <span id="log-time-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"></span>
           </div>
-          <p id="log-time-project-label" class="text-xs text-slate-500 mt-0.5 truncate max-w-xs"></p>
+          <p id="log-time-project-label" class="text-xs text-slate-500 mt-0.5 truncate max-w-sm"></p>
         </div>
         <button type="button" onclick="closeLogTimeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
       </div>
@@ -1889,7 +1889,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       </div>
       <div>
         <label for="log-time-note" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Work Note</label>
-        <input type="text" id="log-time-note" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <textarea id="log-time-note" rows="5" required placeholder="Describe what was completed (supports multiple lines)..." class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"></textarea>
       </div>
       <div class="flex justify-end gap-2 pt-1">
         <button type="button" onclick="closeLogTimeModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
