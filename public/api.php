@@ -330,6 +330,14 @@ try {
         $projectId = (int)($data['project_id'] ?? 0);
         $hours = (float)($data['hours'] ?? 0);
         $note = trim($data['note'] ?? 'Sprint engineering work');
+        $rawLoggedAt = trim((string)($data['logged_at'] ?? ''));
+        $loggedAt = null;
+        if ($rawLoggedAt !== '') {
+            $ts = strtotime($rawLoggedAt . (preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $rawLoggedAt) ? '' : ' UTC'));
+            if ($ts !== false) {
+                $loggedAt = gmdate('Y-m-d H:i:s', $ts);
+            }
+        }
 
         if ($projectId <= 0 || $hours <= 0) {
             http_response_code(400);
@@ -337,8 +345,13 @@ try {
             exit;
         }
 
-        $stmt = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed) VALUES (:pid, :hrs, :note, 0)');
-        $stmt->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note]);
+        if ($loggedAt !== null) {
+            $stmt = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed, logged_at) VALUES (:pid, :hrs, :note, 0, :logged_at)');
+            $stmt->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note, ':logged_at' => $loggedAt]);
+        } else {
+            $stmt = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed) VALUES (:pid, :hrs, :note, 0)');
+            $stmt->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note]);
+        }
 
         $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
         @exec($bgCmd);

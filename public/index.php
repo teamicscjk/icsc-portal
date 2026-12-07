@@ -1339,6 +1339,16 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       else showToast(data.error || 'Failed to score', 'error');
     }
 
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function formatLocalDateInput(dt) {
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    }
+
+    function formatLocalTimeInput(dt) {
+      return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+    }
+
     function updateLogTimePreview() {
       const mins = Number(document.getElementById('log-time-minutes')?.value || 0);
       const badge = document.getElementById('log-time-badge');
@@ -1353,15 +1363,60 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
     }
 
+    function syncEndTimeFromMinutes() {
+      const dateStr = document.getElementById('log-time-date')?.value;
+      const startStr = document.getElementById('log-time-start')?.value;
+      const mins = Number(document.getElementById('log-time-minutes')?.value || 0);
+      const endInput = document.getElementById('log-time-end');
+      if (dateStr && startStr && mins > 0 && endInput) {
+        const startDt = new Date(`${dateStr}T${startStr}`);
+        if (!isNaN(startDt)) {
+          const endDt = new Date(startDt.getTime() + mins * 60000);
+          endInput.value = formatLocalTimeInput(endDt);
+        }
+      }
+      updateLogTimePreview();
+    }
+
+    function syncMinutesFromRange() {
+      const dateStr = document.getElementById('log-time-date')?.value;
+      const startStr = document.getElementById('log-time-start')?.value;
+      const endStr = document.getElementById('log-time-end')?.value;
+      const minsInput = document.getElementById('log-time-minutes');
+      if (!dateStr || !startStr || !endStr || !minsInput) return;
+      const startDt = new Date(`${dateStr}T${startStr}`);
+      const endDt = new Date(`${dateStr}T${endStr}`);
+      if (!isNaN(startDt) && !isNaN(endDt)) {
+        let diffMins = Math.round((endDt.getTime() - startDt.getTime()) / 60000);
+        if (diffMins <= 0) diffMins += 24 * 60;
+        if (diffMins > 0) {
+          minsInput.value = String(diffMins);
+          updateLogTimePreview();
+        }
+      }
+    }
+
     function logTime(projectId, hours) {
       const p = (STATE?.projects || []).find(x => Number(x.id) === Number(projectId));
       document.getElementById('log-time-project-id').value = String(projectId);
       const minsInput = document.getElementById('log-time-minutes');
       const noteInput = document.getElementById('log-time-note');
+      const dateInput = document.getElementById('log-time-date');
+      const startInput = document.getElementById('log-time-start');
+      const endInput = document.getElementById('log-time-end');
+      const now = new Date();
       if (hours === null || hours === undefined || hours === '') {
         minsInput.value = '';
+        if (dateInput) dateInput.value = formatLocalDateInput(now);
+        if (startInput) startInput.value = formatLocalTimeInput(now);
+        if (endInput) endInput.value = '';
       } else {
-        minsInput.value = String(Math.round(Number(hours) * 60));
+        const mins = Math.round(Number(hours) * 60);
+        minsInput.value = String(mins);
+        const startDt = new Date(now.getTime() - mins * 60000);
+        if (dateInput) dateInput.value = formatLocalDateInput(startDt);
+        if (startInput) startInput.value = formatLocalTimeInput(startDt);
+        if (endInput) endInput.value = formatLocalTimeInput(now);
       }
       document.getElementById('log-time-project-label').textContent = p ? `${p.code} — ${p.title}` : '';
       noteInput.value = 'Sprint development & testing';
@@ -1386,6 +1441,15 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         showToast('Enter at least 1 minute.', 'error');
         return;
       }
+      const dateStr = document.getElementById('log-time-date')?.value;
+      const startStr = document.getElementById('log-time-start')?.value;
+      let loggedAt = null;
+      if (dateStr && startStr) {
+        const localDt = new Date(`${dateStr}T${startStr}`);
+        if (!isNaN(localDt)) {
+          loggedAt = localDt.toISOString().slice(0, 19).replace('T', ' ');
+        }
+      }
       const hours = Math.round((mins / 60) * 10000) / 10000;
       const note = document.getElementById('log-time-note').value.trim() || 'Sprint development & testing';
       if (btn) { btn.disabled = true; btn.textContent = 'Logging...'; }
@@ -1393,7 +1457,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const res = await fetch('/api.php?action=log_time', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project_id: projectId, hours, note })
+          body: JSON.stringify({ project_id: projectId, hours, note, ...(loggedAt ? { logged_at: loggedAt } : {}) })
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to log time');
@@ -1688,16 +1752,23 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         if (!logs.length) {
           logBox.innerHTML = '<div class="text-slate-400 italic">No edits logged yet.</div>';
         } else {
-          logBox.innerHTML = logs.map(l => `
+          logBox.innerHTML = logs.map(l => {
+            let when = `${escapeHtml(l.created_at)} UTC`;
+            if (l.created_at) {
+              const dt = new Date(String(l.created_at).replace(' ', 'T') + 'Z');
+              if (!isNaN(dt)) when = dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+            }
+            return `
             <div class="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-2.5">
               <div class="flex items-center justify-between text-[11px] text-slate-500 mb-0.5">
                 <span class="font-semibold text-slate-700 dark:text-slate-300">${escapeHtml(l.user_name)}</span>
-                <span>${escapeHtml(l.created_at)} UTC</span>
+                <span>${when}</span>
               </div>
               <div class="text-slate-800 dark:text-slate-200">${escapeHtml(l.summary)}</div>
-              ${l.note ? `<div class="text-indigo-600 dark:text-indigo-400 mt-0.5">Note: ${escapeHtml(l.note)}</div>` : ''}
+              ${l.note ? `<div class="text-indigo-600 dark:text-indigo-400 mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">Note: ${escapeHtml(l.note)}</div>` : ''}
             </div>
-          `).join('');
+          `;
+          }).join('');
         }
       } catch (err) {
         logBox.innerHTML = '<div class="text-rose-500">Unable to load history.</div>';
@@ -1890,9 +1961,23 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <button type="button" onclick="closeLogTimeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
       </div>
       <input type="hidden" id="log-time-project-id" />
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label for="log-time-date" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Date</label>
+          <input type="date" id="log-time-date" required onchange="syncMinutesFromRange()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="log-time-start" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Start Time</label>
+          <input type="time" id="log-time-start" required onchange="syncMinutesFromRange()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="log-time-end" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">End Time <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input type="time" id="log-time-end" onchange="syncMinutesFromRange()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
       <div>
         <label for="log-time-minutes" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Minutes <span id="log-time-hours-preview" class="text-indigo-600 dark:text-indigo-400 font-semibold ml-1"></span></label>
-        <input type="number" id="log-time-minutes" min="1" step="1" required placeholder="e.g., 5, 8, 15" oninput="updateLogTimePreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <input type="number" id="log-time-minutes" min="1" step="1" required placeholder="e.g., 5, 8, 15, 30" oninput="syncEndTimeFromMinutes()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
       <div>
         <label for="log-time-note" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Work Note</label>

@@ -42,6 +42,27 @@ def ensure_schema_migration(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_source_msg_id ON projects(source_message_id)")
     if "request_type" not in cols:
         conn.execute("ALTER TABLE projects ADD COLUMN request_type TEXT NOT NULL DEFAULT 'project'")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS project_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            user_name TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            note TEXT DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS project_email_messages (
+            message_id TEXT PRIMARY KEY,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
 
 
 def decode_mime_str(val: str) -> str:
@@ -114,8 +135,87 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
         subject,
         flags=re.I,
     )
-    clean = re.sub(r"^(Re:|Fwd?:)\s*", "", clean, flags=re.I).strip()
+    clean = re.sub(r"^(?:(?:Re|Fwd?)\s*:\s*)+", "", clean, flags=re.I).strip()
     return (clean or "Email Task Request"), entity, est_hours, request_type
+
+
+def has_portal_tag(subject: str) -> bool:
+    return bool(
+        re.search(
+            r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
+            subject,
+            re.I,
+        )
+    )
+
+
+def extract_message_id_list(header_val: str | None) -> list[str]:
+    if not header_val:
+        return []
+    ids = re.findall(r"<[^>\s]+>", header_val)
+    if ids:
+        return ids
+    return [tok.strip() for tok in header_val.split() if tok.strip()]
+
+
+def find_reply_target_project(
+    cur: sqlite3.Cursor,
+    subject: str,
+    in_reply_to: str | None,
+    references: str | None,
+) -> sqlite3.Row | None:
+    ref_ids = extract_message_id_list(in_reply_to) + extract_message_id_list(references)
+    for ref_id in ref_ids:
+        row = cur.execute(
+            """
+            SELECT p.* FROM project_email_messages m
+            JOIN projects p ON p.id = m.project_id
+            WHERE m.message_id = ? LIMIT 1
+            """,
+            (ref_id,),
+        ).fetchone()
+        if row:
+            return row
+        row = cur.execute(
+            "SELECT * FROM projects WHERE source_message_id = ? LIMIT 1",
+            (ref_id,),
+        ).fetchone()
+        if row:
+            return row
+
+    is_reply = bool(ref_ids or re.match(r"^(?:Re|Fwd?)\s*:", subject.strip(), re.I))
+    if not is_reply:
+        return None
+
+    m_code = re.search(r"\b((?:PRJ|TSK)-\d+)\b", subject, re.I)
+    if m_code:
+        row = cur.execute(
+            "SELECT * FROM projects WHERE UPPER(code) = ? LIMIT 1",
+            (m_code.group(1).upper(),),
+        ).fetchone()
+        if row:
+            return row
+
+    clean_title, _, _, _ = parse_tags(subject)
+    if clean_title and clean_title != "Email Task Request":
+        row = cur.execute(
+            "SELECT * FROM projects WHERE LOWER(TRIM(title)) = LOWER(TRIM(?)) ORDER BY id DESC LIMIT 1",
+            (clean_title,),
+        ).fetchone()
+        if row:
+            return row
+
+    return None
+
+
+def is_approval_reply(body: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:approved?|lgtm|looks\s+good|go\s+ahead|green\s+light)\b",
+            body or "",
+            re.I,
+        )
+    )
 
 
 def parse_structured_body(
@@ -206,12 +306,14 @@ def parse_structured_body(
     return entity, requester, est_hours, problem_goal, scope_details, request_type
 
 
-def ingest_message(raw_bytes: bytes, env: dict | None = None) -> bool:
+def ingest_message(raw_bytes: bytes, env: dict | None = None, require_tag_for_new: bool = False) -> bool:
     msg = email.message_from_bytes(raw_bytes)
     _, sender_email = parseaddr(msg.get("From", ""))
     sender_email = sender_email.lower().strip()
     subject = decode_mime_str(msg.get("Subject", ""))
     msg_id = (msg.get("Message-ID") or "").strip() or None
+    in_reply_to = msg.get("In-Reply-To")
+    references = msg.get("References")
     body = extract_plain_body(msg)
 
     active_env = env if env is not None else load_env(ENV_PATH)
@@ -230,13 +332,49 @@ def ingest_message(raw_bytes: bytes, env: dict | None = None) -> bool:
         return False
 
     if msg_id:
-        exists = cur.execute(
-            "SELECT id FROM projects WHERE source_message_id = ? LIMIT 1",
+        seen_msg = cur.execute(
+            "SELECT 1 FROM project_email_messages WHERE message_id = ? LIMIT 1",
             (msg_id,),
         ).fetchone()
-        if exists:
+        seen_proj = cur.execute(
+            "SELECT 1 FROM projects WHERE source_message_id = ? LIMIT 1",
+            (msg_id,),
+        ).fetchone()
+        if seen_msg or seen_proj:
             conn.close()
             return False
+
+    # Check if this email is a reply to an existing project thread
+    reply_proj = find_reply_target_project(cur, subject, in_reply_to, references)
+    if reply_proj:
+        proj_id = reply_proj["id"]
+        if msg_id:
+            cur.execute(
+                "INSERT OR IGNORE INTO project_email_messages (message_id, project_id) VALUES (?, ?)",
+                (msg_id, proj_id),
+            )
+        approved = is_approval_reply(body)
+        summary = "Email reply"
+        if approved and reply_proj["status"] in ("intake", "pending_approval"):
+            cur.execute(
+                "UPDATE projects SET status = 'active', deposit_status = 'na', updated_at = datetime('now') WHERE id = ?",
+                (proj_id,),
+            )
+            summary = "Email reply (Approved → Active)"
+        elif approved:
+            summary = "Email reply (Approved)"
+        cur.execute(
+            "INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)",
+            (proj_id, user["name"], summary, body),
+        )
+        conn.commit()
+        conn.close()
+        print(f"Logged email reply on {reply_proj['code']} from {sender_email}: {summary}")
+        return True
+
+    if require_tag_for_new and not has_portal_tag(subject):
+        conn.close()
+        return False
 
     title, tag_entity, tag_hours, tag_type = parse_tags(subject)
     entity, requester, est_hours, problem_goal, scope_details, request_type = parse_structured_body(
@@ -264,6 +402,11 @@ def ingest_message(raw_bytes: bytes, env: dict | None = None) -> bool:
         (code, title, request_type, entity, requester, problem_goal, scope_details, status, est_hours, hourly_rate, msg_id),
     )
     proj_id = cur.lastrowid
+    if msg_id:
+        cur.execute(
+            "INSERT OR IGNORE INTO project_email_messages (message_id, project_id) VALUES (?, ?)",
+            (msg_id, proj_id),
+        )
     cur.execute(
         "INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)",
         (proj_id, user["name"], f"Ingested via email ({request_type}, {entity}, {est_hours}h)", f"Subject: {subject}"),
@@ -280,7 +423,6 @@ def run_imap(env: dict) -> None:
     user = env.get("GMAIL_IMAP_USER", "")
     app_pw = env.get("GMAIL_IMAP_APP_PASSWORD", "")
     mailbox = env.get("GMAIL_IMAP_MAILBOX", "INBOX")
-    tag_filter = env.get("GMAIL_SUBJECT_TAG", "[TASK]").strip()
     label_filter = env.get("GMAIL_LABEL_FILTER", "").strip()
 
     if not user or not app_pw or app_pw.startswith("your_"):
@@ -293,18 +435,14 @@ def run_imap(env: dict) -> None:
     target_box = f'"{label_filter}"' if label_filter else mailbox
     mail.select(target_box)
 
-    if label_filter:
-        criteria = "(UNSEEN)"
-    else:
-        criteria = f'(UNSEEN OR SUBJECT "{tag_filter}" OR SUBJECT "[BREAKFIX]" SUBJECT "[FIX]")'
-
-    status, data = mail.search(None, criteria)
+    status, data = mail.search(None, "(UNSEEN)")
     if status == "OK" and data and data[0]:
         for num in data[0].split():
             _, msg_data = mail.fetch(num, "(RFC822)")
             if msg_data and msg_data[0] and isinstance(msg_data[0], tuple):
-                ingest_message(msg_data[0][1])
-                mail.store(num, "+FLAGS", r"\Seen")
+                handled = ingest_message(msg_data[0][1], env=env, require_tag_for_new=(not bool(label_filter)))
+                if handled:
+                    mail.store(num, "+FLAGS", r"\Seen")
 
     mail.logout()
 
