@@ -207,7 +207,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">➕ Submit Request</button>
       <?php endif; ?>
       <?php if ($user['role'] === 'admin'): ?>
-      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⚙️ Admin &amp; Access Control</button>
+      <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⚙️ Admin &amp; Access Control <span id="admin-audit-badge" class="hidden ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold">0</span></button>
       <?php endif; ?>
       <div class="relative w-full sm:w-72 sm:ml-auto">
         <input type="text" id="portal-search" oninput="onPortalSearch()" placeholder="🔍 Search projects, notes, invoices..." class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 pl-3 pr-8 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -615,6 +615,36 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </tr>
             </thead>
             <tbody id="access-logs-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">Invoice &amp; WIP Audit <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">Admin Only</span></h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Cross-checks FreshBooks invoice line items against portal time logs to catch duplicate entries or unbilled-vs-invoiced mismatches.</p>
+          </div>
+          <span id="audit-status-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">Checking...</span>
+        </div>
+
+        <div id="audit-flags-list" class="space-y-2"></div>
+
+        <div class="overflow-x-auto pt-1">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase">
+                <th class="py-2 px-2">Project / Task</th>
+                <th class="py-2 px-2">Status</th>
+                <th class="py-2 px-2 text-right">Logged</th>
+                <th class="py-2 px-2 text-right">Portal Billed</th>
+                <th class="py-2 px-2 text-right">Portal Unbilled</th>
+                <th class="py-2 px-2 text-right">FB Invoiced</th>
+                <th class="py-2 px-2">Invoices</th>
+                <th class="py-2 px-2 text-right">Audit</th>
+              </tr>
+            </thead>
+            <tbody id="audit-reconciliation-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
           </table>
         </div>
       </div>
@@ -1236,7 +1266,75 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         `;
         }).join('');
         renderAccessLogs();
+        renderBillingAudit();
       }
+    }
+
+    function renderBillingAudit() {
+      if (ROLE !== 'admin') return;
+      const audit = STATE?.billing_audit;
+      const pill = document.getElementById('audit-status-pill');
+      const flagsBox = document.getElementById('audit-flags-list');
+      const recTbody = document.getElementById('audit-reconciliation-tbody');
+      const tabBadge = document.getElementById('admin-audit-badge');
+      if (!audit || !pill || !flagsBox || !recTbody) return;
+
+      const flags = audit.flags || [];
+      if (tabBadge) {
+        tabBadge.textContent = String(flags.length);
+        tabBadge.classList.toggle('hidden', flags.length === 0);
+      }
+
+      if (flags.length === 0) {
+        pill.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+        pill.textContent = '✓ All Clear (0 Flags)';
+        flagsBox.innerHTML = '<div class="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg px-3 py-2">No duplicate time entries, overlapping invoice lines, or double-billing risks detected.</div>';
+      } else {
+        const hasHigh = flags.some(f => f.severity === 'high');
+        pill.className = hasHigh
+          ? 'px-2.5 py-1 rounded-full text-xs font-semibold border bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+          : 'px-2.5 py-1 rounded-full text-xs font-semibold border bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+        pill.textContent = `${flags.length} Flag${flags.length === 1 ? '' : 's'} Found`;
+        flagsBox.innerHTML = flags.map(f => {
+          const isHigh = f.severity === 'high';
+          const cls = isHigh
+            ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+            : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200';
+          return `
+            <div class="rounded-lg border px-3 py-2 text-xs ${cls}">
+              <span class="font-bold uppercase text-[10px] mr-1.5">[${escapeHtml(f.type)}]</span>
+              <span>${escapeHtml(f.message)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const rows = audit.reconciliation || [];
+      recTbody.innerHTML = rows.length ? rows.map(r => {
+        const stBadge = r.audit_status === 'warning'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Check</span>'
+          : (r.audit_status === 'partial'
+              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">Partial</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">OK</span>');
+        const invLinks = (r.invoice_numbers || []).length
+          ? r.invoice_numbers.map(n => `<span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 mr-1">#${escapeHtml(n)}</span>`).join('')
+          : '<span class="text-slate-400">—</span>';
+        return `
+          <tr>
+            <td class="py-2 px-2">
+              <span class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold mr-1.5">${escapeHtml(r.code)}</span>
+              <span class="text-slate-800 dark:text-slate-200">${escapeHtml(r.title)}</span>
+            </td>
+            <td class="py-2 px-2 text-slate-500 dark:text-slate-400">${escapeHtml(String(r.status || '').replace(/_/g, ' '))}</td>
+            <td class="py-2 px-2 text-right font-medium text-slate-900 dark:text-white">${Number(r.logged_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
+            <td class="py-2 px-2 text-right text-emerald-600 dark:text-emerald-400">${Number(r.billed_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
+            <td class="py-2 px-2 text-right text-amber-600 dark:text-amber-400">${Number(r.unbilled_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
+            <td class="py-2 px-2 text-right font-medium text-slate-900 dark:text-white">${Number(r.invoiced_qty || 0).toFixed(2).replace(/\.00$/, '')}h (${fmtMoney(r.invoiced_amount || 0)})</td>
+            <td class="py-2 px-2">${invLinks}</td>
+            <td class="py-2 px-2 text-right">${stBadge}</td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="8" class="py-4 text-center text-xs text-slate-400">No billable time or invoiced projects to reconcile yet.</td></tr>';
     }
 
     function formatUa(ua) {
