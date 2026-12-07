@@ -819,10 +819,12 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       let fbBadge = '';
       if (!hideBilling && (p.fb_invoice_number || p.freshbooks_invoice_id)) {
         const invLabel = p.fb_invoice_number ? `FB #${escapeHtml(p.fb_invoice_number)}` : `FB Inv`;
-        const invStatus = p.fb_invoice_status ? ` (${escapeHtml(p.fb_invoice_status)})` : '';
+        const rawInvStatus = p.fb_invoice_status === 'pending' ? 'payment pending' : p.fb_invoice_status;
+        const invStatus = rawInvStatus ? ` (${escapeHtml(rawInvStatus)})` : '';
         const invColorMap = {
           paid: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
           overdue: 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+          pending: 'bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
           sent: 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
           partial: 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
         };
@@ -936,25 +938,30 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (invTbody) {
         const invColors = {
           overdue: 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+          pending: 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
           sent: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
           partial: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
           paid: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
           draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
         };
-        invTbody.innerHTML = invList.length ? invList.map(inv => `
+        invTbody.innerHTML = invList.length ? invList.map(inv => {
+          const invStatusLabel = inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft');
+          const showPayBtn = Boolean(inv.payment_url) && !['pending', 'paid'].includes(inv.status);
+          return `
           <tr onclick="openInvoiceModal(${Number(inv.id)})" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
             <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700">${escapeHtml(inv.invoice_number || inv.fb_invoice_id)}</td>
-            <td class="py-3.5 px-3"><span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border uppercase ${invColors[inv.status] || invColors.draft}">${escapeHtml(inv.status || 'draft')}</span></td>
+            <td class="py-3.5 px-3"><span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border uppercase ${invColors[inv.status] || invColors.draft}">${escapeHtml(invStatusLabel)}</span></td>
             <td class="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
             <td class="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.due_date || '—')}</td>
             <td class="py-3.5 px-3 text-xs font-medium text-slate-900 dark:text-white">${fmtMoney(inv.amount || 0)}</td>
             <td class="py-3.5 px-3 text-xs font-semibold ${Number(inv.outstanding || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtMoney(inv.outstanding || 0)}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
               <button type="button" onclick="openInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Details</button>
-              ${inv.payment_url ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Pay</a>` : ''}
+              ${showPayBtn ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Pay</a>` : ''}
             </td>
           </tr>
-        `).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : 'No synced FreshBooks invoices found.'}</td></tr>`;
+        `;
+        }).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : 'No synced FreshBooks invoices found.'}</td></tr>`;
       }
 
       const allUnbilledLogs = STATE.unbilled_logs || [];
@@ -1884,7 +1891,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         invSyncedText = isNaN(sdt) ? `${inv.updated_at} UTC` : sdt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
       }
       document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}${invSyncedText ? `  •  Last synced: ${invSyncedText}` : ''}`;
-      document.getElementById('inv-modal-status').textContent = inv.status || 'draft';
+      document.getElementById('inv-modal-status').textContent = inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft');
       document.getElementById('inv-modal-total').textContent = fmtMoney(inv.amount || 0);
 
       const outEl = document.getElementById('inv-modal-outstanding');
@@ -1933,7 +1940,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
 
       const payLink = document.getElementById('inv-modal-pay-link');
-      if (inv.payment_url) {
+      if (inv.payment_url && !['pending', 'paid'].includes(inv.status)) {
         payLink.href = inv.payment_url;
         payLink.classList.remove('hidden');
       } else {
