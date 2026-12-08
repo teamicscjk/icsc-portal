@@ -438,7 +438,7 @@ def run_imap(env: dict) -> None:
     status, data = mail.search(None, "(UNSEEN)")
     if status == "OK" and data and data[0]:
         for num in data[0].split():
-            _, msg_data = mail.fetch(num, "(RFC822)")
+            _, msg_data = mail.fetch(num, "(BODY.PEEK[])")
             if msg_data and msg_data[0] and isinstance(msg_data[0], tuple):
                 handled = ingest_message(msg_data[0][1], env=env, require_tag_for_new=(not bool(label_filter)))
                 if handled:
