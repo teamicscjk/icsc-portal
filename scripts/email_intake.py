@@ -116,6 +116,8 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
         request_type = "breakfix"
     elif re.search(r"\[TASK\]", subject, re.I):
         request_type = "task"
+    elif re.search(r"\[(PROJECT|PROJ|PRJ)\]", subject, re.I):
+        request_type = "project"
 
     if re.search(r"\[(3L|Three\s*Lanterns)\]", subject, re.I):
         entity = "Three Lanterns"
@@ -130,7 +132,7 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
         est_hours = round(float(mins_match.group(1)) / 60.0, 2)
 
     clean = re.sub(
-        r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
+        r"\[(TASK|PROJECT|PROJ|PRJ|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
         "",
         subject,
         flags=re.I,
@@ -142,7 +144,7 @@ def parse_tags(subject: str) -> tuple[str, str, float, str]:
 def has_portal_tag(subject: str) -> bool:
     return bool(
         re.search(
-            r"\[(TASK|PORTAL|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
+            r"\[(TASK|PROJECT|PROJ|PRJ|BREAK[-\s]?FIX|FIX|BUG|ICSC|3L|Three\s*Lanterns|Both|\d+(?:\.\d+)?\s*(?:h(?:rs?)?|m(?:ins?)?))\]",
             subject,
             re.I,
         )
