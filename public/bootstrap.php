@@ -144,6 +144,23 @@ function ensure_access_logs_table(PDO $db): void {
     ");
 }
 
+function ensure_passkeys_table(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS user_passkeys (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            credential_id TEXT NOT NULL UNIQUE,
+            public_key_pem TEXT NOT NULL,
+            alg INTEGER NOT NULL DEFAULT -7,
+            sign_count INTEGER NOT NULL DEFAULT 0,
+            label TEXT NOT NULL DEFAULT 'Passkey',
+            transports TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            last_used_at TEXT NULL
+        )
+    ");
+}
+
 function get_client_ip(): string {
     $candidates = [];
     if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {

@@ -71,6 +71,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </div>
       <?php endif; ?>
 
+      <div class="mt-3 flex justify-center">
+        <button id="passkey-login-btn" type="button" onclick="loginWithPasskey()" class="hidden w-full max-w-[260px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold border border-slate-700 transition-colors">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          <span>Sign in with Passkey</span>
+        </button>
+      </div>
+
       <label class="mt-4 flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
         <input type="checkbox" id="stay-signed-in" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
         <span>Stay signed in for 30 days <span class="text-slate-400">(default: 8 hours)</span></span>
@@ -137,6 +144,64 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         el.classList.remove('hidden');
       }
     }
+
+    function b64uToBuf(b64u) {
+      const pad = b64u.length % 4 ? '='.repeat(4 - (b64u.length % 4)) : '';
+      const bin = atob((b64u + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(bin, c => c.charCodeAt(0)).buffer;
+    }
+    function bufToB64u(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    if (window.PublicKeyCredential && window.isSecureContext) {
+      document.getElementById('passkey-login-btn')?.classList.remove('hidden');
+    }
+
+    async function loginWithPasskey() {
+      const errEl = document.getElementById('login-error');
+      const btn = document.getElementById('passkey-login-btn');
+      if (errEl) errEl.classList.add('hidden');
+      if (btn) { btn.disabled = true; }
+      try {
+        const optRes = await fetch('/passkey.php?action=login_options', { method: 'POST' });
+        const optData = await optRes.json();
+        if (!optRes.ok || !optData.ok) throw new Error(optData.error || 'Failed to start passkey login');
+        const opts = optData.options;
+        opts.challenge = b64uToBuf(opts.challenge);
+
+        const cred = await navigator.credentials.get({ publicKey: opts });
+        if (!cred) throw new Error('Passkey sign-in cancelled');
+
+        const staySignedIn = Boolean(document.getElementById('stay-signed-in')?.checked);
+        const verRes = await fetch('/passkey.php?action=login_verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: cred.id,
+            clientDataJSON: bufToB64u(cred.response.clientDataJSON),
+            authenticatorData: bufToB64u(cred.response.authenticatorData),
+            signature: bufToB64u(cred.response.signature),
+            stay_signed_in: staySignedIn
+          })
+        });
+        const verData = await verRes.json();
+        if (!verRes.ok || !verData.ok) throw new Error(verData.error || 'Passkey verification failed');
+        window.location.reload();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.name === 'NotAllowedError'
+            ? 'Passkey prompt cancelled or no matching passkey found for this site.'
+            : (err.message || 'Passkey login failed');
+          errEl.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
   </script>
 
 <?php else: ?>
@@ -157,6 +222,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <?= htmlspecialchars($user['name']) ?>
           <span class="ml-1 text-indigo-600 dark:text-indigo-400 uppercase text-[10px] font-bold">(<?= htmlspecialchars($user['role']) ?>)</span>
         </span>
+        <button onclick="openPasskeysModal()" type="button" title="Manage Passkeys" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">🔑 Passkeys</button>
         <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">Sign Out</button>
       </div>
     </div>
@@ -2151,6 +2217,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeInvoiceModal();
         closeResolveClientActionModal();
         closeEditClientActionModal();
+        closePasskeysModal();
         resolveAppConfirm(false);
       }
     });
@@ -2366,6 +2433,170 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       const data = await res.json();
       if (data.ok) loadDashboard();
       else showToast(data.error || 'Failed to delete action item', 'error');
+    }
+  </script>
+  <!-- PASSKEYS MODAL -->
+  <div id="passkeys-modal" onclick="if(event.target===this) closePasskeysModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">🔑 Passkeys</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Sign in with Touch ID, Face ID, Windows Hello, or a hardware security key.</p>
+        </div>
+        <button type="button" onclick="closePasskeysModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+
+      <form onsubmit="registerPasskey(event)" class="flex flex-col sm:flex-row gap-2">
+        <input type="text" id="passkey-label-input" placeholder="Device name (e.g., MacBook Touch ID)" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button id="passkey-add-btn" type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap">+ Register Passkey</button>
+      </form>
+
+      <div id="passkeys-unsupported" class="hidden text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+        Passkeys require HTTPS (or localhost) and a WebAuthn-capable browser.
+      </div>
+
+      <div id="passkeys-list" class="space-y-2 max-h-60 overflow-y-auto text-xs">
+        <div class="text-slate-400 italic">Loading passkeys...</div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" onclick="closePasskeysModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function pkB64uToBuf(b64u) {
+      const pad = b64u.length % 4 ? '='.repeat(4 - (b64u.length % 4)) : '';
+      const bin = atob((b64u + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(bin, c => c.charCodeAt(0)).buffer;
+    }
+    function pkBufToB64u(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function openPasskeysModal() {
+      const modal = document.getElementById('passkeys-modal');
+      if (!modal) return;
+      const supported = Boolean(window.PublicKeyCredential && window.isSecureContext);
+      document.getElementById('passkeys-unsupported')?.classList.toggle('hidden', supported);
+      const addBtn = document.getElementById('passkey-add-btn');
+      if (addBtn) addBtn.disabled = !supported;
+      modal.classList.remove('hidden');
+      loadPasskeys();
+    }
+    function closePasskeysModal() {
+      document.getElementById('passkeys-modal')?.classList.add('hidden');
+    }
+
+    async function loadPasskeys() {
+      const box = document.getElementById('passkeys-list');
+      if (!box) return;
+      box.innerHTML = '<div class="text-slate-400 italic">Loading passkeys...</div>';
+      try {
+        const res = await fetch('/passkey.php?action=list');
+        const data = await res.json();
+        const items = data.passkeys || [];
+        if (!items.length) {
+          box.innerHTML = '<div class="text-slate-400 italic py-2">No passkeys registered yet. Add one above to sign in without Google SSO.</div>';
+          return;
+        }
+        box.innerHTML = items.map(pk => {
+          const fmtDt = (s) => {
+            if (!s) return 'Never';
+            const dt = new Date(String(s).replace(' ', 'T') + 'Z');
+            return isNaN(dt) ? escapeHtml(s) : dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+          };
+          return `
+            <div class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2.5">
+              <div>
+                <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(pk.label || 'Passkey')}</div>
+                <div class="text-[11px] text-slate-500">Added ${fmtDt(pk.created_at)} &bull; Last used: ${fmtDt(pk.last_used_at)}</div>
+              </div>
+              <button type="button" onclick="deletePasskey(${Number(pk.id)}, '${escapeHtml(pk.label || 'Passkey').replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px]">Remove</button>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        box.innerHTML = '<div class="text-rose-500">Unable to load passkeys.</div>';
+      }
+    }
+
+    async function registerPasskey(e) {
+      e.preventDefault();
+      if (!window.PublicKeyCredential || !window.isSecureContext) {
+        showToast('Passkeys require HTTPS or localhost.', 'error');
+        return;
+      }
+      const btn = document.getElementById('passkey-add-btn');
+      const labelEl = document.getElementById('passkey-label-input');
+      const label = (labelEl?.value || '').trim() || (navigator.platform || 'Passkey');
+      if (btn) { btn.disabled = true; btn.textContent = 'Waiting for device...'; }
+      try {
+        const optRes = await fetch('/passkey.php?action=register_options', { method: 'POST' });
+        const optData = await optRes.json();
+        if (!optRes.ok || !optData.ok) throw new Error(optData.error || 'Failed to start passkey registration');
+        const opts = optData.options;
+        opts.challenge = pkB64uToBuf(opts.challenge);
+        opts.user.id = pkB64uToBuf(opts.user.id);
+        if (Array.isArray(opts.excludeCredentials)) {
+          opts.excludeCredentials = opts.excludeCredentials.map(c => ({ ...c, id: pkB64uToBuf(c.id) }));
+        }
+
+        const cred = await navigator.credentials.create({ publicKey: opts });
+        if (!cred) throw new Error('Passkey creation cancelled');
+
+        const transports = typeof cred.response.getTransports === 'function' ? cred.response.getTransports() : [];
+        const verRes = await fetch('/passkey.php?action=register_verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            label,
+            clientDataJSON: pkBufToB64u(cred.response.clientDataJSON),
+            attestationObject: pkBufToB64u(cred.response.attestationObject),
+            transports
+          })
+        });
+        const verData = await verRes.json();
+        if (!verRes.ok || !verData.ok) throw new Error(verData.error || 'Failed to save passkey');
+        if (labelEl) labelEl.value = '';
+        showToast('Passkey registered! You can now sign in with it.', 'success');
+        await loadPasskeys();
+      } catch (err) {
+        if (err.name === 'InvalidStateError') {
+          showToast('This device already has a passkey registered for your account.', 'error');
+        } else if (err.name === 'NotAllowedError') {
+          showToast('Passkey registration was cancelled.', 'error');
+        } else {
+          showToast(err.message || 'Passkey registration failed', 'error');
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '+ Register Passkey'; }
+      }
+    }
+
+    async function deletePasskey(id, label) {
+      const ok = await appConfirm({
+        title: 'Remove Passkey',
+        message: `Remove "${label}"? You can still sign in with Google SSO or another passkey.`,
+        confirmText: 'Remove'
+      });
+      if (!ok) return;
+      const res = await fetch('/passkey.php?action=delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast('Passkey removed.', 'success');
+        loadPasskeys();
+      } else {
+        showToast(data.error || 'Failed to remove passkey', 'error');
+      }
     }
   </script>
   <!-- SCROLL TO TOP BUTTON -->
