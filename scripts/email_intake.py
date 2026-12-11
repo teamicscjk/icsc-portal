@@ -14,6 +14,7 @@ import imaplib
 import email
 from email.header import decode_header
 from email.utils import parseaddr
+from datetime import datetime, timedelta, timezone
 import sqlite3
 from pathlib import Path
 
@@ -445,6 +446,23 @@ def run_imap(env: dict) -> None:
                 handled = ingest_message(msg_data[0][1], env=env, require_tag_for_new=(not bool(label_filter)))
                 if handled:
                     mail.store(num, "+FLAGS", r"\Seen")
+
+    scan_sent = env.get("GMAIL_SCAN_SENT", "1").strip().lower() in ("1", "true", "yes", "on")
+    if scan_sent:
+        sent_mailbox = env.get("GMAIL_IMAP_SENT_MAILBOX", "[Gmail]/Sent Mail")
+        try:
+            sent_days = max(1, int(env.get("GMAIL_SENT_LOOKBACK_DAYS", "7")))
+        except ValueError:
+            sent_days = 7
+        since_str = (datetime.now(timezone.utc) - timedelta(days=sent_days)).strftime("%d-%b-%Y")
+        sel_status, _ = mail.select(f'"{sent_mailbox}"', readonly=True)
+        if sel_status == "OK":
+            s_status, s_data = mail.search(None, f'(SINCE "{since_str}")')
+            if s_status == "OK" and s_data and s_data[0]:
+                for num in s_data[0].split():
+                    _, msg_data = mail.fetch(num, "(BODY.PEEK[])")
+                    if msg_data and msg_data[0] and isinstance(msg_data[0], tuple):
+                        ingest_message(msg_data[0][1], env=env, require_tag_for_new=True)
 
     mail.logout()
 
