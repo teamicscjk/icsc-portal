@@ -233,7 +233,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     <div id="guardrail-banner" class="hidden p-4 rounded-xl border text-sm font-medium"></div>
 
     <!-- TOP KPI CARDS -->
-    <section class="grid grid-cols-1 <?= $user['role'] === 'operations' ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4' ?> gap-4">
+    <section class="grid grid-cols-1 <?= $user['role'] === 'operations' ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-5' ?> gap-4">
       <?php if ($user['role'] !== 'operations'): ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Unbilled WIP</p>
@@ -245,6 +245,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <p id="kpi-cap" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">$2,000.00</p>
         <p id="kpi-headroom" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Headroom: $0.00</p>
       </div>
+      <button type="button" onclick="jumpToSection('cashflow')" class="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-700 rounded-xl p-4 shadow-sm dark:shadow-none transition-colors">
+        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Projected Cash Flow</p>
+        <p id="kpi-cashflow" class="text-2xl font-bold text-teal-600 dark:text-teal-400 mt-1">$0.00</p>
+        <p id="kpi-cashflow-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">In-process + open inv</p>
+      </button>
       <?php endif; ?>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Queue</p>
@@ -267,6 +272,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <?php if ($user['role'] !== 'operations'): ?>
       <button onclick="switchTab('invoices')" id="tab-btn-invoices" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">🧾 Invoices <span id="invoices-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <button onclick="switchTab('unbilled')" id="tab-btn-unbilled" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⏱️ Unbilled Work <span id="unbilled-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
+      <button onclick="switchTab('cashflow')" id="tab-btn-cashflow" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">💵 Cash Flow</button>
       <?php endif; ?>
       <button onclick="switchTab('client-actions')" id="tab-btn-client-actions" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⏳ Waiting on Client <span id="client-actions-tab-badge" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span></button>
       <?php if (in_array($user['role'], ['admin', 'operations', 'client'], true)): ?>
@@ -416,6 +422,78 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         </table>
       </div>
     </section>
+
+    <?php if ($user['role'] !== 'operations'): ?>
+    <!-- TAB: PROJECTED CASH FLOW -->
+    <section id="tab-cashflow" data-anchor="cashflow" class="hidden space-y-4 scroll-mt-40">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm dark:shadow-none space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Projected Cash Flow <a href="#cashflow" onclick="jumpToSection('cashflow', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Cash Flow">#cashflow</a></h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Collectible invoices + unbilled WIP + remaining estimated hours on in-process &amp; pipeline projects/tasks</p>
+          </div>
+          <div id="cashflow-total-pill" class="text-right"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5">
+            <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>Open Invoices</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            </div>
+            <div id="cf-open-inv" class="text-xl font-bold text-slate-900 dark:text-white mt-1">$0.00</div>
+            <div id="cf-open-inv-sub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0 unpaid invoices</div>
+          </div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5">
+            <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>Unbilled WIP</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            </div>
+            <div id="cf-unbilled-wip" class="text-xl font-bold text-slate-900 dark:text-white mt-1">$0.00</div>
+            <div id="cf-unbilled-wip-sub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0h logged, not invoiced</div>
+          </div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5">
+            <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>In-Process Remaining</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            </div>
+            <div id="cf-active-rem" class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">$0.00</div>
+            <div id="cf-active-rem-sub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0h remaining on active work</div>
+          </div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5">
+            <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>Pipeline (Intake / Backlog)</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+            </div>
+            <div id="cf-pipeline" class="text-xl font-bold text-sky-600 dark:text-sky-400 mt-1">$0.00</div>
+            <div id="cf-pipeline-sub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0h estimated</div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex" id="cf-bar"></div>
+          <div id="cf-bar-legend" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400"></div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50 dark:bg-slate-950/50">
+                <th class="py-2.5 px-4">Project / Task</th>
+                <th class="py-2.5 px-3">Stage</th>
+                <th class="py-2.5 px-3 text-right">Hours (Logged / Est)</th>
+                <th class="py-2.5 px-3 text-right">Unbilled WIP</th>
+                <th class="py-2.5 px-3 text-right">Remaining Est.</th>
+                <th class="py-2.5 px-4 text-right">Projected Total</th>
+              </tr>
+            </thead>
+            <tbody id="cashflow-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70"></tbody>
+            <tfoot id="cashflow-tfoot" class="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-xs font-semibold"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+    <?php endif; ?>
 
     <!-- TAB: WAITING ON CLIENT -->
     <section id="tab-client-actions" data-anchor="client-actions" class="hidden space-y-4 scroll-mt-40">
@@ -916,7 +994,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     let CURRENT_TAB = 'all';
-    const OVERVIEW_TABS = ['queue', 'tasks', 'client-actions', 'unbilled', 'invoices'];
+    const OVERVIEW_TABS = ['queue', 'tasks', 'client-actions', 'unbilled', 'cashflow', 'invoices'];
 
     function onPortalSearch() {
       const inp = document.getElementById('portal-search');
@@ -933,11 +1011,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function switchTab(name) {
       CURRENT_TAB = name;
-      ['all', 'queue', 'tasks', 'invoices', 'unbilled', 'client-actions', 'intake', 'admin'].forEach(t => {
+      ['all', 'queue', 'tasks', 'invoices', 'unbilled', 'cashflow', 'client-actions', 'intake', 'admin'].forEach(t => {
         const sec = document.getElementById('tab-' + t);
         const btn = document.getElementById('tab-btn-' + t);
         if (sec) {
-          const showInAll = (name === 'all' && OVERVIEW_TABS.includes(t) && !(ROLE === 'operations' && (t === 'unbilled' || t === 'invoices')));
+          const showInAll = (name === 'all' && OVERVIEW_TABS.includes(t) && !(ROLE === 'operations' && (t === 'unbilled' || t === 'invoices' || t === 'cashflow')));
           sec.classList.toggle('hidden', !(t === name || showInAll));
         }
         if (btn) {
@@ -1365,18 +1443,21 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         }).join('') : `<tr><td colspan="${hideBilling ? 5 : 6}" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching Break / Fix tasks.' : 'No open Break / Fix tasks. Submit one from &ldquo;+ Submit Request&rdquo; or via email with [BREAKFIX].'}</td></tr>`;
       }
 
+      const cfItemsFiltered = renderCashFlow(searchQ, matchesQ);
+
       if (CURRENT_TAB === 'all') {
         const countsByTab = {
           queue: visibleProjects.length,
           tasks: visibleTasks.length,
           'client-actions': visibleClientActions.length,
           unbilled: unbilledLogs.length,
+          cashflow: cfItemsFiltered.length,
           invoices: invList.length
         };
-        ['queue', 'tasks', 'client-actions', 'unbilled', 'invoices'].forEach(t => {
+        ['queue', 'tasks', 'client-actions', 'unbilled', 'cashflow', 'invoices'].forEach(t => {
           const sec = document.getElementById('tab-' + t);
           if (!sec) return;
-          if (ROLE === 'operations' && (t === 'unbilled' || t === 'invoices')) {
+          if (ROLE === 'operations' && (t === 'unbilled' || t === 'invoices' || t === 'cashflow')) {
             sec.classList.add('hidden');
           } else if (searchQ) {
             sec.classList.toggle('hidden', countsByTab[t] === 0);
@@ -1426,6 +1507,120 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         renderBillingAudit();
         renderEmailTemplates();
       }
+    }
+
+    function renderCashFlow(searchQ, matchesQ) {
+      const cf = STATE?.cash_flow;
+      if (!cf || ROLE === 'operations') return [];
+
+      const kpiCfEl = document.getElementById('kpi-cashflow');
+      const kpiCfSubEl = document.getElementById('kpi-cashflow-sub');
+      if (kpiCfEl) kpiCfEl.textContent = fmtMoney(cf.near_term_total_usd || 0);
+      if (kpiCfSubEl) {
+        const pipe = Number(cf.pipeline_total_usd || 0);
+        const tot = Number(cf.total_projected_usd || 0);
+        kpiCfSubEl.textContent = pipe > 0
+          ? `Pipeline: +${fmtMoney(pipe)} • Total: ${fmtMoney(tot)}`
+          : `Projects/Tasks: ${fmtMoney(cf.in_process_projects_usd || 0)}`;
+      }
+
+      const openInv = Number(cf.open_invoices_usd || 0);
+      const unbWip = Number(cf.unbilled_wip_usd || 0);
+      const actRem = Number(cf.active_remaining_usd || 0);
+      const pipeTot = Number(cf.pipeline_total_usd || 0);
+      const nearTot = Number(cf.near_term_total_usd || 0);
+      const grandTot = Number(cf.total_projected_usd || 0);
+
+      const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setTxt('cf-open-inv', fmtMoney(openInv));
+      setTxt('cf-open-inv-sub', `${cf.open_invoices_count || 0} unpaid invoice${(cf.open_invoices_count || 0) === 1 ? '' : 's'}`);
+      setTxt('cf-unbilled-wip', fmtMoney(unbWip));
+      setTxt('cf-unbilled-wip-sub', `${Number(cf.unbilled_wip_hours || 0).toFixed(2).replace(/\.00$/, '')}h logged, not invoiced`);
+      setTxt('cf-active-rem', fmtMoney(actRem));
+      setTxt('cf-active-rem-sub', `${Number(cf.active_remaining_hours || 0).toFixed(2).replace(/\.00$/, '')}h remaining across ${cf.active_count || 0} in-process`);
+      setTxt('cf-pipeline', fmtMoney(pipeTot));
+      const pipeHrs = Number(cf.intake_pending_hours || 0) + Number(cf.backlog_deposit_hours || 0);
+      const depUnlock = Number(cf.deposit_unlock_usd || 0);
+      setTxt('cf-pipeline-sub', `${pipeHrs.toFixed(2).replace(/\.00$/, '')}h est.` + (depUnlock > 0 ? ` • 50% deposits: ${fmtMoney(depUnlock)}` : ''));
+
+      const totalPill = document.getElementById('cashflow-total-pill');
+      if (totalPill) {
+        totalPill.innerHTML = `
+          <div class="text-xs text-slate-500 dark:text-slate-400">In-Process + Collectible: <strong class="text-teal-600 dark:text-teal-400 text-sm">${fmtMoney(nearTot)}</strong></div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Total Incl. Pipeline: <strong class="text-slate-900 dark:text-white">${fmtMoney(grandTot)}</strong></div>
+        `;
+      }
+
+      const bar = document.getElementById('cf-bar');
+      const legend = document.getElementById('cf-bar-legend');
+      if (bar) {
+        const denom = grandTot > 0 ? grandTot : 1;
+        const pct = (v) => Math.max(0, Math.round((v / denom) * 1000) / 10);
+        bar.innerHTML = `
+          <div style="width:${pct(openInv)}%" class="bg-rose-500 h-full" title="Open Invoices: ${fmtMoney(openInv)}"></div>
+          <div style="width:${pct(unbWip)}%" class="bg-amber-500 h-full" title="Unbilled WIP: ${fmtMoney(unbWip)}"></div>
+          <div style="width:${pct(actRem)}%" class="bg-emerald-500 h-full" title="In-Process Remaining: ${fmtMoney(actRem)}"></div>
+          <div style="width:${pct(pipeTot)}%" class="bg-sky-500 h-full" title="Pipeline: ${fmtMoney(pipeTot)}"></div>
+        `;
+      }
+      if (legend) {
+        legend.innerHTML = `
+          <span>In-Process Projects/Tasks (Unbilled + Remaining): <strong class="text-slate-800 dark:text-slate-200">${fmtMoney(cf.in_process_projects_usd || 0)}</strong></span>
+          <span>Grand Total Projected: <strong class="text-slate-800 dark:text-slate-200">${fmtMoney(grandTot)}</strong></span>
+        `;
+      }
+
+      const allItems = cf.items || [];
+      const items = searchQ
+        ? allItems.filter(it => matchesQ(it.code, it.title, it.entity, it.status, it.stage))
+        : allItems;
+
+      const tbody = document.getElementById('cashflow-tbody');
+      const tfoot = document.getElementById('cashflow-tfoot');
+      if (tbody) {
+        tbody.innerHTML = items.length ? items.map(it => {
+          const isInProc = it.stage === 'in_process';
+          const stageBadge = isInProc
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">In Process</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">Pipeline</span>';
+          const stLabel = escapeHtml(String(it.status || '').replace(/_/g, ' '));
+          const typeTag = it.request_type === 'breakfix'
+            ? '<span class="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 mr-1">[BF]</span>'
+            : (it.request_type === 'task' ? '<span class="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400 mr-1">[TSK]</span>' : '');
+          return `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <td class="py-2.5 px-4">
+                <div class="font-medium text-slate-900 dark:text-white">${typeTag}<span class="font-mono text-xs text-indigo-600 dark:text-indigo-400 mr-1.5">${escapeHtml(it.code)}</span>${escapeHtml(it.title)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(it.entity)} &bull; $${Number(it.hourly_rate || 0)}/hr</div>
+              </td>
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <div class="flex items-center gap-1.5">${stageBadge}<span class="text-[11px] text-slate-500 capitalize">${stLabel}</span></div>
+              </td>
+              <td class="py-2.5 px-3 text-right text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">${Number(it.logged_hours || 0).toFixed(2).replace(/\.00$/, '')}h / ${Number(it.est_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
+              <td class="py-2.5 px-3 text-right text-xs text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(it.unbilled_wip || 0)}</td>
+              <td class="py-2.5 px-3 text-right text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                <div>${fmtMoney(it.remaining_est_usd || 0)}</div>
+                <div class="text-[10px] text-slate-400">${Number(it.remaining_hours || 0).toFixed(2).replace(/\.00$/, '')}h left</div>
+              </td>
+              <td class="py-2.5 px-4 text-right text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(it.projected_total || 0)}</td>
+            </tr>
+          `;
+        }).join('') : `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching projects or tasks in cash flow.' : 'No open estimated or unbilled projects/tasks.'}</td></tr>`;
+      }
+      if (tfoot) {
+        const sumUnb = items.reduce((a, x) => a + Number(x.unbilled_wip || 0), 0);
+        const sumRem = items.reduce((a, x) => a + Number(x.remaining_est_usd || 0), 0);
+        const sumProj = items.reduce((a, x) => a + Number(x.projected_total || 0), 0);
+        tfoot.innerHTML = items.length ? `
+          <tr>
+            <td colspan="3" class="py-2.5 px-4 text-slate-600 dark:text-slate-300">Project / Task Subtotal (${items.length} item${items.length === 1 ? '' : 's'})</td>
+            <td class="py-2.5 px-3 text-right text-slate-900 dark:text-white">${fmtMoney(sumUnb)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-900 dark:text-white">${fmtMoney(sumRem)}</td>
+            <td class="py-2.5 px-4 text-right text-teal-600 dark:text-teal-400">${fmtMoney(sumProj)}</td>
+          </tr>
+        ` : '';
+      }
+      return items;
     }
 
     let SELECTED_TEMPLATE_KEY = 'client_action_created';
@@ -3005,7 +3200,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function jumpToSection(anchor, ev) {
       if (ev) ev.preventDefault();
-      if (typeof CURRENT_TAB !== 'undefined' && CURRENT_TAB !== 'all' && ['queue', 'tasks', 'invoices', 'unbilled', 'client-actions'].includes(anchor)) {
+      if (typeof CURRENT_TAB !== 'undefined' && CURRENT_TAB !== 'all' && ['queue', 'tasks', 'invoices', 'unbilled', 'cashflow', 'client-actions'].includes(anchor)) {
         switchTab('all');
       }
       const target = document.querySelector(`section[data-anchor="${anchor}"]`);

@@ -705,6 +705,126 @@ try {
             ];
         }
 
+        $cashFlow = null;
+        if (!$hideBilling) {
+            $openInvUsd = 0.0;
+            $openInvCount = 0;
+            foreach ($invoices as $inv) {
+                $invSt = strtolower((string)($inv['status'] ?? ''));
+                $out = (float)($inv['outstanding'] ?? 0);
+                if ($invSt !== 'paid' && $out > 0) {
+                    $openInvUsd += $out;
+                    $openInvCount++;
+                }
+            }
+
+            $activeRemUsd = 0.0;
+            $activeRemHrs = 0.0;
+            $activeCfCount = 0;
+            $intakePendUsd = 0.0;
+            $intakePendHrs = 0.0;
+            $intakePendCount = 0;
+            $backlogDepUsd = 0.0;
+            $backlogDepHrs = 0.0;
+            $backlogDepCount = 0;
+            $depositUnlockUsd = 0.0;
+            $cfItems = [];
+
+            foreach ($projects as $p) {
+                $st = (string)($p['status'] ?? '');
+                if (in_array($st, ['billed', 'non_billable'], true)) {
+                    continue;
+                }
+                $estHrs = (float)($p['est_hours'] ?? 0);
+                $logHrs = (float)($p['logged_hours'] ?? 0);
+                $unbHrs = (float)($p['unbilled_hours'] ?? 0);
+                $rate = (float)($p['hourly_rate'] ?? 0);
+                $unbUsd = (float)($p['unbilled_wip'] ?? 0);
+                $remHrs = round(max(0.0, $estHrs - $logHrs), 2);
+                $remUsd = round($remHrs * $rate, 2);
+                $projTotal = round($unbUsd + $remUsd, 2);
+
+                $isInProcess = in_array($st, ['active', 'completed'], true);
+                $stage = $isInProcess ? 'in_process' : 'pipeline';
+
+                if ($isInProcess) {
+                    $activeRemUsd += $remUsd;
+                    $activeRemHrs += $remHrs;
+                    $activeCfCount++;
+                } elseif (in_array($st, ['intake', 'pending_approval'], true)) {
+                    $intakePendUsd += $remUsd;
+                    $intakePendHrs += $remHrs;
+                    $intakePendCount++;
+                } else {
+                    $backlogDepUsd += $remUsd;
+                    $backlogDepHrs += $remHrs;
+                    $backlogDepCount++;
+                    if (($p['deposit_status'] ?? '') === 'required' && $estHrs > 0) {
+                        $depositUnlockUsd += round(($estHrs * $rate) * 0.5, 2);
+                    }
+                }
+
+                if ($projTotal > 0 || $estHrs > 0 || $unbUsd > 0) {
+                    $cfItems[] = [
+                        'id'                => (int)$p['id'],
+                        'code'              => (string)$p['code'],
+                        'title'             => (string)$p['title'],
+                        'request_type'      => (string)($p['request_type'] ?? 'project'),
+                        'entity'            => (string)($p['entity'] ?? 'ICSC'),
+                        'status'            => $st,
+                        'deposit_status'    => (string)($p['deposit_status'] ?? 'na'),
+                        'stage'             => $stage,
+                        'est_hours'         => $estHrs,
+                        'logged_hours'      => $logHrs,
+                        'unbilled_hours'    => $unbHrs,
+                        'remaining_hours'   => $remHrs,
+                        'hourly_rate'       => $rate,
+                        'unbilled_wip'      => $unbUsd,
+                        'remaining_est_usd' => $remUsd,
+                        'projected_total'   => $projTotal,
+                    ];
+                }
+            }
+
+            usort($cfItems, function ($a, $b) {
+                if ($a['stage'] !== $b['stage']) {
+                    return $a['stage'] === 'in_process' ? -1 : 1;
+                }
+                return $b['projected_total'] <=> $a['projected_total'];
+            });
+
+            $openInvUsd = round($openInvUsd, 2);
+            $unbWipRound = round($unbilledWip, 2);
+            $activeRemUsd = round($activeRemUsd, 2);
+            $intakePendUsd = round($intakePendUsd, 2);
+            $backlogDepUsd = round($backlogDepUsd, 2);
+            $inProcessProjectsUsd = round($unbWipRound + $activeRemUsd, 2);
+            $nearTermTotal = round($openInvUsd + $inProcessProjectsUsd, 2);
+            $pipelineTotal = round($intakePendUsd + $backlogDepUsd, 2);
+
+            $cashFlow = [
+                'open_invoices_usd'        => $openInvUsd,
+                'open_invoices_count'      => $openInvCount,
+                'unbilled_wip_usd'         => $unbWipRound,
+                'unbilled_wip_hours'       => round($unbilledWipHours, 2),
+                'active_remaining_usd'     => $activeRemUsd,
+                'active_remaining_hours'   => round($activeRemHrs, 2),
+                'active_count'             => $activeCfCount,
+                'in_process_projects_usd'  => $inProcessProjectsUsd,
+                'intake_pending_usd'       => $intakePendUsd,
+                'intake_pending_hours'     => round($intakePendHrs, 2),
+                'intake_pending_count'     => $intakePendCount,
+                'backlog_deposit_usd'      => $backlogDepUsd,
+                'backlog_deposit_hours'    => round($backlogDepHrs, 2),
+                'backlog_deposit_count'    => $backlogDepCount,
+                'deposit_unlock_usd'       => round($depositUnlockUsd, 2),
+                'near_term_total_usd'      => $nearTermTotal,
+                'pipeline_total_usd'       => $pipelineTotal,
+                'total_projected_usd'      => round($nearTermTotal + $pipelineTotal, 2),
+                'items'                    => $cfItems,
+            ];
+        }
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
@@ -718,6 +838,7 @@ try {
             ],
             'unbilled_wip'       => $hideBilling ? null : round($unbilledWip, 2),
             'unbilled_wip_hours' => $hideBilling ? null : round($unbilledWipHours, 2),
+            'cash_flow'      => $cashFlow,
             'projects'       => $projects,
             'invoices'       => $invoices,
             'unbilled_logs'  => $unbilledLogs,
