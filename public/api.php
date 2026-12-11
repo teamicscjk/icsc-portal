@@ -712,9 +712,20 @@ try {
         if ($goal !== $orig['problem_goal']) $changes[] = "Updated Problem / Goal";
         if ($scope !== trim($orig['scope_details'] ?? '')) $changes[] = "Updated Scope & Deliverables";
 
+        $depositStatus = $orig['deposit_status'] ?? 'na';
+        if ($depositStatus === 'required' && in_array($status, ['intake', 'pending_approval'], true)) {
+            $depositStatus = 'na';
+        } elseif ($depositStatus === 'required' && $status === 'active') {
+            $settings = get_settings_map($db);
+            $threshold = (int)($settings['active_score_threshold'] ?? 15);
+            if ($orig['total_score'] !== null && (int)$orig['total_score'] >= $threshold) {
+                $depositStatus = 'na';
+            }
+        }
+
         $upd = $db->prepare('
             UPDATE projects
-            SET title = :title, request_type = :rtype, status = :status, entity = :entity, requested_by = :req, problem_goal = :goal,
+            SET title = :title, request_type = :rtype, status = :status, deposit_status = :dep, entity = :entity, requested_by = :req, problem_goal = :goal,
                 scope_details = :scope, est_hours = :hours, hourly_rate = :rate, updated_at = datetime("now")
             WHERE id = :id
         ');
@@ -722,6 +733,7 @@ try {
             ':title'  => $title,
             ':rtype'  => $requestType,
             ':status' => $status,
+            ':dep'    => $depositStatus,
             ':entity' => $entity,
             ':req'    => $reqBy,
             ':goal'   => $goal,

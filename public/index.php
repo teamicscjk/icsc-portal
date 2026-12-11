@@ -1200,7 +1200,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3.5 px-4 max-w-md">
               <div class="font-medium text-slate-900 dark:text-white break-words"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-              <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(p.problem_goal)}</div>
+              ${renderGoalHtml(p.problem_goal)}
               ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
               <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
             </td>
@@ -1208,7 +1208,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-3">
               ${renderStatusBadge(p, badgeColors)}
               ${!hideBilling && p.deposit_status === 'paid' ? '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">50% Deposit Paid</div>' : ''}
-              ${!hideBilling && p.deposit_status === 'required' ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
+              ${!hideBilling && p.deposit_status === 'required' && !['intake', 'pending_approval'].includes(p.status) && (p.total_score === null || p.total_score < settings.active_score_threshold) ? '<div class="text-[10px] text-amber-600 dark:text-amber-400 mt-1">50% Deposit Req.</div>' : ''}
             </td>
             <td class="py-3.5 px-3">${scoreHtml}</td>
             <td class="py-3.5 px-3 text-xs text-slate-700 dark:text-slate-300">
@@ -1252,7 +1252,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
               <td class="py-3.5 px-4 max-w-md">
                 <div class="font-medium text-slate-900 dark:text-white break-words">${typeBadge}<span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${p.code}</span>${escapeHtml(p.title)}</div>
-                <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(p.problem_goal)}</div>
+                ${renderGoalHtml(p.problem_goal)}
                 ${p.scope_details ? `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 mt-1.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]"><span class="font-semibold text-[11px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 block mb-0.5">Scope & Deliverables</span>${escapeHtml(p.scope_details)}</div>` : ''}
                 <div class="text-[11px] text-slate-500 mt-1">Requested by ${escapeHtml(p.requested_by)}</div>
               </td>
@@ -1455,6 +1455,41 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function escapeHtml(str) {
       return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function toggleGoalExpand(btn) {
+      const wrap = btn.closest('.goal-wrap');
+      if (!wrap) return;
+      const shortEl = wrap.querySelector('.goal-short');
+      const fullEl = wrap.querySelector('.goal-full');
+      if (!shortEl || !fullEl) return;
+      const isExpanding = fullEl.classList.contains('hidden');
+      shortEl.classList.toggle('hidden', isExpanding);
+      fullEl.classList.toggle('hidden', !isExpanding);
+      btn.textContent = isExpanding ? 'Show less' : 'Show more';
+    }
+
+    function renderGoalHtml(text, maxChars = 180) {
+      const raw = String(text ?? '').trim();
+      if (!raw) return '';
+      const lineCount = raw.split(/\r?\n/).length;
+      if (raw.length <= maxChars && lineCount <= 3) {
+        return `<div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(raw)}</div>`;
+      }
+      const compact = raw.replace(/\s+/g, ' ').trim();
+      let preview = compact.slice(0, maxChars);
+      if (compact.length > maxChars) {
+        const lastSpace = preview.lastIndexOf(' ');
+        if (lastSpace > maxChars * 0.6) preview = preview.slice(0, lastSpace);
+        preview += '…';
+      }
+      return `
+        <div class="goal-wrap text-xs text-slate-600 dark:text-slate-400 mt-0.5 max-w-md [overflow-wrap:anywhere]">
+          <span class="goal-short">${escapeHtml(preview)}</span>
+          <span class="goal-full hidden whitespace-pre-line">${escapeHtml(raw)}</span>
+          <button type="button" onclick="toggleGoalExpand(this)" class="ml-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Show more</button>
+        </div>
+      `;
     }
 
     document.getElementById('intake-form')?.addEventListener('submit', async (e) => {
