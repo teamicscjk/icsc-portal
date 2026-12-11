@@ -368,7 +368,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <h2 class="text-sm font-semibold text-slate-900 dark:text-white">FreshBooks Invoices — Information and Communication Services <a href="#invoices" onclick="jumpToSection('invoices', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Invoices">#invoices</a></h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Auto-syncs every 15 min &bull; <span id="last-sync-label" class="font-medium text-slate-700 dark:text-slate-300">Last synced: —</span></p>
           </div>
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input type="checkbox" id="toggle-show-written-off" onchange="renderDashboard()" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+              <span>Show Written Off (<span id="written-off-count">0</span>)</span>
+            </label>
             <div id="invoices-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
             <button id="sync-now-btn" onclick="triggerFreshBooksSync()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors">
               <svg id="sync-now-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -1177,16 +1181,21 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       });
 
       const allInvList = STATE.invoices || [];
+      const writtenOffInvoices = allInvList.filter(i => Number(i.written_off) === 1);
+      const woCountEl = document.getElementById('written-off-count');
+      if (woCountEl) woCountEl.textContent = String(writtenOffInvoices.length);
+      const showWrittenOff = Boolean(document.getElementById('toggle-show-written-off')?.checked);
+      const baseInvList = showWrittenOff ? allInvList : allInvList.filter(i => Number(i.written_off) !== 1);
       const invList = searchQ
-        ? allInvList.filter(i => matchesQ(i.invoice_number, i.fb_invoice_id, i.status, i.notes, i.lines_json))
-        : allInvList;
-      const openInvoices = allInvList.filter(i => Number(i.outstanding || 0) > 0 && i.status !== 'paid');
+        ? baseInvList.filter(i => matchesQ(i.invoice_number, i.fb_invoice_id, i.status, i.notes, i.lines_json))
+        : baseInvList;
+      const openInvoices = allInvList.filter(i => Number(i.written_off) !== 1 && Number(i.outstanding || 0) > 0 && i.status !== 'paid');
       const totalDue = openInvoices.reduce((acc, i) => acc + Number(i.outstanding || 0), 0);
       const invBadge = document.getElementById('invoices-tab-badge');
-      if (invBadge) invBadge.textContent = String(openInvoices.length || allInvList.length);
+      if (invBadge) invBadge.textContent = String(openInvoices.length || baseInvList.length);
       const sumEl = document.getElementById('invoices-summary');
       if (sumEl) {
-        sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)`;
+        sumEl.textContent = `Open Balance: ${fmtMoney(totalDue)} (${openInvoices.length} unpaid)` + (writtenOffInvoices.length > 0 && !showWrittenOff ? ` • ${writtenOffInvoices.length} written off hidden` : '');
       }
       const syncLbl = document.getElementById('last-sync-label');
       if (syncLbl) {
@@ -1209,23 +1218,28 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           draft: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
         };
         invTbody.innerHTML = invList.length ? invList.map(inv => {
+          const isWo = Number(inv.written_off) === 1;
           const invStatusLabel = inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft');
-          const showPayBtn = Boolean(inv.payment_url) && !['pending', 'paid'].includes(inv.status);
+          const showPayBtn = !isWo && Boolean(inv.payment_url) && !['pending', 'paid'].includes(inv.status);
+          const woBtnHtml = ROLE === 'admin'
+            ? `<button type="button" onclick="toggleInvoiceWriteOff(${Number(inv.id)}, ${isWo ? 0 : 1})" class="px-2.5 py-1 rounded ${isWo ? 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'} border text-xs mr-1">${isWo ? 'Restore' : 'Write Off'}</button>`
+            : '';
           return `
-          <tr onclick="openInvoiceModal(${Number(inv.id)})" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+          <tr onclick="openInvoiceModal(${Number(inv.id)})" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${isWo ? 'opacity-60' : ''}">
             <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700">${escapeHtml(inv.invoice_number || inv.fb_invoice_id)}</td>
-            <td class="py-3.5 px-3"><span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border uppercase ${invColors[inv.status] || invColors.draft}">${escapeHtml(invStatusLabel)}</span></td>
+            <td class="py-3.5 px-3"><span style="white-space: nowrap;" class="inline-block px-2 py-0.5 rounded-full text-[11px] border uppercase ${invColors[inv.status] || invColors.draft}">${escapeHtml(invStatusLabel)}</span>${isWo ? '<span style="white-space: nowrap;" class="inline-block ml-1.5 px-2 py-0.5 rounded-full text-[10px] border uppercase bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700">Written Off</span>' : ''}</td>
             <td class="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.create_date || '—')}</td>
             <td class="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">${escapeHtml(inv.due_date || '—')}</td>
             <td class="py-3.5 px-3 text-xs font-medium text-slate-900 dark:text-white">${fmtMoney(inv.amount || 0)}</td>
-            <td class="py-3.5 px-3 text-xs font-semibold ${Number(inv.outstanding || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtMoney(inv.outstanding || 0)}</td>
+            <td class="py-3.5 px-3 text-xs font-semibold ${!isWo && Number(inv.outstanding || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtMoney(inv.outstanding || 0)}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
               <button type="button" onclick="openInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Details</button>
+              ${woBtnHtml}
               ${showPayBtn ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Pay</a>` : ''}
             </td>
           </tr>
         `;
-        }).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : 'No synced FreshBooks invoices found.'}</td></tr>`;
+        }).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : (writtenOffInvoices.length > 0 && !showWrittenOff ? `No active invoices (${writtenOffInvoices.length} written off hidden).` : 'No synced FreshBooks invoices found.')}</td></tr>`;
       }
 
       const allUnbilledLogs = STATE.unbilled_logs || [];
@@ -2586,6 +2600,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <?php if ($user['role'] === 'admin'): ?>
+        <button type="button" id="inv-modal-writeoff-btn" class="mr-auto px-3.5 py-1.5 rounded-lg border text-xs font-medium transition-colors"></button>
+        <?php endif; ?>
         <button type="button" onclick="closeInvoiceModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Close</button>
         <a id="inv-modal-pay-link" href="#" target="_blank" rel="noopener" class="hidden px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Open / Pay in FreshBooks</a>
       </div>
@@ -2604,7 +2621,8 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         invSyncedText = isNaN(sdt) ? `${inv.updated_at} UTC` : sdt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
       }
       document.getElementById('inv-modal-dates').textContent = `Issued: ${inv.create_date || '—'}  •  Due: ${inv.due_date || '—'}${invSyncedText ? `  •  Last synced: ${invSyncedText}` : ''}`;
-      document.getElementById('inv-modal-status').textContent = inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft');
+      const isWo = Number(inv.written_off) === 1;
+      document.getElementById('inv-modal-status').textContent = (inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft')) + (isWo ? ' (WRITTEN OFF)' : '');
       document.getElementById('inv-modal-total').textContent = fmtMoney(inv.amount || 0);
 
       const outEl = document.getElementById('inv-modal-outstanding');
@@ -2653,11 +2671,20 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
 
       const payLink = document.getElementById('inv-modal-pay-link');
-      if (inv.payment_url && !['pending', 'paid'].includes(inv.status)) {
+      if (!isWo && inv.payment_url && !['pending', 'paid'].includes(inv.status)) {
         payLink.href = inv.payment_url;
         payLink.classList.remove('hidden');
       } else {
         payLink.classList.add('hidden');
+      }
+
+      const woBtn = document.getElementById('inv-modal-writeoff-btn');
+      if (woBtn) {
+        woBtn.textContent = isWo ? 'Restore Invoice' : 'Write Off / Exclude';
+        woBtn.className = isWo
+          ? 'mr-auto px-3.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-medium transition-colors'
+          : 'mr-auto px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition-colors';
+        woBtn.onclick = () => toggleInvoiceWriteOff(Number(inv.id), isWo ? 0 : 1);
       }
 
       document.getElementById('invoice-modal').classList.remove('hidden');
@@ -2665,6 +2692,25 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
     function closeInvoiceModal() {
       document.getElementById('invoice-modal').classList.add('hidden');
+    }
+
+    async function toggleInvoiceWriteOff(id, writeOff) {
+      if (writeOff === 1) {
+        const ok = await appConfirm({
+          title: 'Write Off / Exclude Invoice',
+          message: 'Exclude this invoice from Open Balance, Projected Cash Flow, Billing Audit, and Overdue Billing Hold? It will stay hidden by default and persist across FreshBooks syncs.',
+          confirmText: 'Write Off'
+        });
+        if (!ok) return;
+      }
+      try {
+        await api('toggle_invoice_writeoff', { method: 'POST', body: JSON.stringify({ id, written_off: writeOff }) });
+        closeInvoiceModal();
+        await loadDashboard();
+        showToast(writeOff === 1 ? 'Invoice written off and excluded from totals.' : 'Invoice restored to active totals.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update invoice write-off status.', 'error');
+      }
     }
   </script>
   <!-- LOG TIME MODAL -->

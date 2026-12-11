@@ -454,7 +454,22 @@ try {
 
         $invoices = [];
         try {
-            $invoices = $db->query("SELECT id, fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, lines_json, notes, updated_at FROM invoices ORDER BY CASE status WHEN 'overdue' THEN 1 WHEN 'sent' THEN 2 WHEN 'partial' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END, create_date DESC, id DESC")->fetchAll();
+            $cols = $db->query("PRAGMA table_info(invoices)")->fetchAll(PDO::FETCH_ASSOC);
+            $hasWo = false;
+            foreach ($cols as $col) {
+                if (($col['name'] ?? '') === 'written_off') {
+                    $hasWo = true;
+                    break;
+                }
+            }
+            if (!$hasWo) {
+                $db->exec("ALTER TABLE invoices ADD COLUMN written_off INTEGER NOT NULL DEFAULT 0");
+            }
+            $invoices = $db->query("SELECT id, fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, payment_url, lines_json, notes, COALESCE(written_off, 0) AS written_off, updated_at FROM invoices ORDER BY COALESCE(written_off, 0) ASC, CASE status WHEN 'overdue' THEN 1 WHEN 'sent' THEN 2 WHEN 'partial' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END, create_date DESC, id DESC")->fetchAll();
+            foreach ($invoices as &$invRow) {
+                $invRow['written_off'] = (int)($invRow['written_off'] ?? 0);
+            }
+            unset($invRow);
         } catch (Throwable $e) {
             $invoices = [];
         }
@@ -529,7 +544,7 @@ try {
             $lineSigInvoices = [];
             foreach ($invoices as $inv) {
                 $invStatus = strtolower((string)($inv['status'] ?? 'draft'));
-                if ($invStatus === 'draft') {
+                if ($invStatus === 'draft' || !empty($inv['written_off'])) {
                     continue;
                 }
                 $invNum = (string)($inv['invoice_number'] ?: $inv['fb_invoice_id']);
@@ -710,6 +725,9 @@ try {
             $openInvUsd = 0.0;
             $openInvCount = 0;
             foreach ($invoices as $inv) {
+                if (!empty($inv['written_off'])) {
+                    continue;
+                }
                 $invSt = strtolower((string)($inv['status'] ?? ''));
                 $out = (float)($inv['outstanding'] ?? 0);
                 if ($invSt !== 'paid' && $out > 0) {
@@ -1959,6 +1977,46 @@ try {
             'skipped' => (bool)($res['skipped'] ?? false),
             'error'   => (string)($res['error'] ?? ''),
         ]);
+        exit;
+    }
+
+    if ($action === 'toggle_invoice_writeoff' && $method === 'POST') {
+        require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+        $wo = !empty($data['written_off']) ? 1 : 0;
+
+        if ($id <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Valid invoice ID required']);
+            exit;
+        }
+
+        $cols = $db->query("PRAGMA table_info(invoices)")->fetchAll(PDO::FETCH_ASSOC);
+        $hasWo = false;
+        foreach ($cols as $col) {
+            if (($col['name'] ?? '') === 'written_off') {
+                $hasWo = true;
+                break;
+            }
+        }
+        if (!$hasWo) {
+            $db->exec("ALTER TABLE invoices ADD COLUMN written_off INTEGER NOT NULL DEFAULT 0");
+        }
+
+        $stmt = $db->prepare('UPDATE invoices SET written_off = :wo WHERE id = :id');
+        $stmt->execute([':wo' => $wo, ':id' => $id]);
+
+        $ovOverride = (string)($db->query("SELECT value FROM settings WHERE key = 'overdue_lock_override'")->fetchColumn() ?: '');
+        $hasOverdue = (int)$db->query("SELECT COUNT(*) FROM invoices WHERE status = 'overdue' AND COALESCE(written_off, 0) = 0")->fetchColumn() > 0;
+        if (!$hasOverdue) {
+            $db->exec("DELETE FROM settings WHERE key = 'overdue_lock_override'");
+            $db->exec("INSERT INTO settings (key, value) VALUES ('overdue_lock', '0') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+        } elseif ($ovOverride !== 'off') {
+            $db->exec("INSERT INTO settings (key, value) VALUES ('overdue_lock', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+        }
+
+        echo json_encode(['ok' => true, 'written_off' => $wo]);
         exit;
     }
 

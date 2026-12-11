@@ -170,9 +170,12 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
                 break
             page += 1
 
+        cols = {row[1] for row in cur.execute("PRAGMA table_info(invoices)").fetchall()}
+        if "written_off" not in cols:
+            cur.execute("ALTER TABLE invoices ADD COLUMN written_off INTEGER NOT NULL DEFAULT 0")
+
         active_invoices = [inv for inv in invoices if int(inv.get("vis_state") or 0) == 0]
         active_fb_ids: list[str] = []
-        has_overdue = any(inv.get("v3_status") == "overdue" for inv in active_invoices)
         for inv in active_invoices:
             fb_id = str(inv.get("id", ""))
             if not fb_id:
@@ -242,6 +245,9 @@ def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: st
             cur.execute("UPDATE projects SET freshbooks_invoice_id = NULL WHERE freshbooks_invoice_id IS NOT NULL")
             deleted = cur.execute("DELETE FROM invoices").rowcount
 
+        has_overdue = bool(
+            cur.execute("SELECT 1 FROM invoices WHERE status = 'overdue' AND COALESCE(written_off, 0) = 0 LIMIT 1").fetchone()
+        )
         ov_row = cur.execute("SELECT value FROM settings WHERE key = 'overdue_lock_override'").fetchone()
         ov_override = str(ov_row[0] if ov_row else "")
         if not has_overdue:
