@@ -275,3 +275,233 @@ function record_user_access(PDO $db, array $user, string $eventType = 'visit'): 
         // Never block auth or dashboard load if access logging fails
     }
 }
+
+function get_portal_url(): string {
+    global $ENV;
+    $configured = trim((string)($ENV['PORTAL_URL'] ?? ''));
+    if ($configured !== '') {
+        return rtrim($configured, '/');
+    }
+    $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+    if ($host !== '') {
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+        return ($isHttps ? 'https' : 'http') . '://' . $host;
+    }
+    return '';
+}
+
+function notify_log(string $status, string $to, string $subject, string $detail = ''): void {
+    try {
+        $logDir = __DIR__ . '/../data';
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0755, true);
+        }
+        $logFile = $logDir . '/notify.log';
+        $ts = gmdate('Y-m-d H:i:s');
+        $cleanSubj = str_replace(["\r", "\n", '"'], [' ', ' ', "'"], $subject);
+        $cleanDetail = str_replace(["\r", "\n"], [' ', ' '], $detail);
+        $line = sprintf("[%s UTC] [%s] to=%s subject=\"%s\"%s\n",
+            $ts,
+            strtoupper($status),
+            $to !== '' ? $to : '-',
+            $cleanSubj,
+            $cleanDetail !== '' ? ' ' . $cleanDetail : ''
+        );
+        @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX);
+    } catch (Throwable $e) {
+        // Never let logging failure affect API execution
+    }
+}
+
+function smtp_read_response($fp): array {
+    $lines = [];
+    $code = 0;
+    while (!feof($fp)) {
+        $line = fgets($fp, 4096);
+        if ($line === false) {
+            break;
+        }
+        $line = rtrim($line, "\r\n");
+        $lines[] = $line;
+        if (preg_match('/^(\d{3})([ -])/', $line, $m)) {
+            $code = (int)$m[1];
+            if ($m[2] === ' ') {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+    return [$code, implode("\n", $lines)];
+}
+
+function smtp_command($fp, string $cmd, array $expectedCodes): string {
+    if (@fwrite($fp, $cmd . "\r\n") === false) {
+        throw new RuntimeException('Failed to write to SMTP socket');
+    }
+    [$code, $resp] = smtp_read_response($fp);
+    if (!in_array($code, $expectedCodes, true)) {
+        throw new RuntimeException("SMTP error after command (" . strtok($cmd, " \r\n") . "): [{$code}] {$resp}");
+    }
+    return $resp;
+}
+
+function smtp_encode_header(string $text): string {
+    $clean = str_replace(["\r", "\n"], ' ', $text);
+    if (preg_match('/[^\x20-\x7E]/', $clean)) {
+        return '=?UTF-8?B?' . base64_encode($clean) . '?=';
+    }
+    return $clean;
+}
+
+function send_smtp_mail(string|array $to, string $subject, string $textBody, ?string $htmlBody = null): array {
+    global $ENV;
+    $rawList = is_array($to) ? $to : explode(',', $to);
+    $recipients = [];
+    foreach ($rawList as $addr) {
+        $addr = strtolower(trim((string)$addr));
+        if ($addr !== '' && filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+            $recipients[$addr] = $addr;
+        }
+    }
+    $recipients = array_values($recipients);
+    $toLabel = implode(', ', $recipients);
+
+    if (empty($recipients)) {
+        notify_log('SKIPPED', '', $subject, 'No valid recipients');
+        return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => 'No valid recipients', 'recipients' => []];
+    }
+
+    $host = trim((string)($ENV['SMTP_HOST'] ?? 'smtp.gmail.com'));
+    if ($host === '') {
+        $host = 'smtp.gmail.com';
+    }
+    $port = (int)($ENV['SMTP_PORT'] ?? 587);
+    if ($port <= 0) {
+        $port = 587;
+    }
+    $user = trim((string)($ENV['SMTP_USER'] ?? ($ENV['GMAIL_IMAP_USER'] ?? '')));
+    $pass = (string)($ENV['SMTP_PASSWORD'] ?? ($ENV['GMAIL_IMAP_APP_PASSWORD'] ?? ''));
+    $fromEmail = trim((string)($ENV['SMTP_FROM_EMAIL'] ?? $user));
+    $fromName = trim((string)($ENV['SMTP_FROM_NAME'] ?? 'ICSC / Three Lanterns Portal'));
+
+    if ($user === '' || $pass === '' || str_starts_with($pass, 'your_') || !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+        $err = 'SMTP credentials not configured in .env';
+        notify_log('SKIPPED', $toLabel, $subject, $err);
+        return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => $err, 'recipients' => $recipients];
+    }
+
+    $fp = null;
+    try {
+        $transport = ($port === 465) ? 'ssl' : 'tcp';
+        $errno = 0;
+        $errstr = '';
+        $ctx = stream_context_create([
+            'ssl' => [
+                'verify_peer'       => true,
+                'verify_peer_name'  => true,
+                'allow_self_signed' => false,
+            ],
+        ]);
+        $fp = @stream_socket_client("{$transport}://{$host}:{$port}", $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
+        if (!$fp) {
+            throw new RuntimeException("SMTP connect failed ({$host}:{$port}): [{$errno}] {$errstr}");
+        }
+        stream_set_timeout($fp, 15);
+
+        [$greetCode, $greetResp] = smtp_read_response($fp);
+        if ($greetCode !== 220) {
+            throw new RuntimeException("SMTP greeting failed: [{$greetCode}] {$greetResp}");
+        }
+
+        $ehloHost = preg_replace('/[^a-zA-Z0-9.-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost')) ?: 'localhost';
+        smtp_command($fp, "EHLO {$ehloHost}", [250]);
+
+        if ($port !== 465) {
+            smtp_command($fp, 'STARTTLS', [220]);
+            $cryptoMethods = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+            if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+                $cryptoMethods |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+            }
+            if (!@stream_socket_enable_crypto($fp, true, $cryptoMethods)) {
+                throw new RuntimeException('SMTP STARTTLS negotiation failed');
+            }
+            smtp_command($fp, "EHLO {$ehloHost}", [250]);
+        }
+
+        smtp_command($fp, 'AUTH LOGIN', [334]);
+        smtp_command($fp, base64_encode($user), [334]);
+        smtp_command($fp, base64_encode($pass), [235]);
+
+        smtp_command($fp, "MAIL FROM:<{$fromEmail}>", [250]);
+        foreach ($recipients as $rcpt) {
+            smtp_command($fp, "RCPT TO:<{$rcpt}>", [250, 251]);
+        }
+        smtp_command($fp, 'DATA', [354]);
+
+        $encodedFromName = smtp_encode_header($fromName);
+        $encodedSubject = smtp_encode_header($subject);
+        $msgId = sprintf('<%s.%s@%s>', bin2hex(random_bytes(8)), (string)time(), $ehloHost);
+        $headers = [
+            'Date: ' . gmdate('r'),
+            "From: {$encodedFromName} <{$fromEmail}>",
+            'To: ' . implode(', ', array_map(fn($r) => "<{$r}>", $recipients)),
+            "Subject: {$encodedSubject}",
+            "Message-ID: {$msgId}",
+            'MIME-Version: 1.0',
+        ];
+
+        $normText = str_replace(["\r\n", "\r"], "\n", $textBody);
+        $normText = str_replace("\n", "\r\n", $normText);
+
+        if ($htmlBody !== null && trim($htmlBody) !== '') {
+            $boundary = 'b_' . bin2hex(random_bytes(12));
+            $headers[] = "Content-Type: multipart/alternative; boundary=\"{$boundary}\"";
+            $normHtml = str_replace(["\r\n", "\r"], "\n", $htmlBody);
+            $normHtml = str_replace("\n", "\r\n", $normHtml);
+
+            $body  = "--{$boundary}\r\n";
+            $body .= "Content-Type: text/plain; charset=UTF-8\r\n";
+            $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+            $body .= chunk_split(base64_encode($normText), 76, "\r\n") . "\r\n";
+            $body .= "--{$boundary}\r\n";
+            $body .= "Content-Type: text/html; charset=UTF-8\r\n";
+            $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+            $body .= chunk_split(base64_encode($normHtml), 76, "\r\n") . "\r\n";
+            $body .= "--{$boundary}--\r\n";
+        } else {
+            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: base64';
+            $body = chunk_split(base64_encode($normText), 76, "\r\n");
+        }
+
+        $rawMessage = implode("\r\n", $headers) . "\r\n\r\n" . $body;
+        $rawMessage = preg_replace('/^\./m', '..', $rawMessage);
+        if (!str_ends_with($rawMessage, "\r\n")) {
+            $rawMessage .= "\r\n";
+        }
+
+        if (@fwrite($fp, $rawMessage . ".\r\n") === false) {
+            throw new RuntimeException('Failed to send SMTP DATA payload');
+        }
+        [$dataCode, $dataResp] = smtp_read_response($fp);
+        if ($dataCode !== 250) {
+            throw new RuntimeException("SMTP DATA rejected: [{$dataCode}] {$dataResp}");
+        }
+
+        @fwrite($fp, "QUIT\r\n");
+        @fclose($fp);
+        $fp = null;
+
+        notify_log('SENT', $toLabel, $subject, "via {$host}:{$port}");
+        return ['ok' => true, 'sent' => true, 'skipped' => false, 'error' => '', 'recipients' => $recipients];
+    } catch (Throwable $e) {
+        if (is_resource($fp)) {
+            @fclose($fp);
+        }
+        $err = $e->getMessage();
+        notify_log('FAILED', $toLabel, $subject, $err);
+        return ['ok' => false, 'sent' => false, 'skipped' => false, 'error' => $err, 'recipients' => $recipients];
+    }
+}
