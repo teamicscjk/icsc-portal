@@ -68,26 +68,227 @@ function get_active_users_by_roles(PDO $db, array $roles, string $excludeEmail =
     return array_values($emails);
 }
 
-function resolve_project_client_recipients(PDO $db, string $requestedBy, string $excludeEmail = ''): array {
+function resolve_exact_requester_email(PDO $db, string $requestedBy, string $excludeEmail = ''): ?string {
     $exclude = strtolower(trim($excludeEmail));
     $req = trim($requestedBy);
-    if ($req !== '') {
-        $candidates = [$req];
-        if (preg_match('/<([^>]+)>/', $req, $m)) {
-            $candidates[] = trim($m[1]);
-        }
-        foreach ($candidates as $cand) {
-            $stmt = $db->prepare("SELECT email, role FROM users WHERE active = 1 AND (LOWER(email) = LOWER(:q) OR LOWER(name) = LOWER(:q)) LIMIT 1");
-            $stmt->execute([':q' => $cand]);
-            if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $addr = strtolower(trim((string)$row['email']));
-                if ($addr !== '' && $addr !== $exclude && filter_var($addr, FILTER_VALIDATE_EMAIL)) {
-                    return [$addr];
-                }
+    if ($req === '') {
+        return null;
+    }
+    $candidates = [$req];
+    if (preg_match('/<([^>]+)>/', $req, $m)) {
+        $candidates[] = trim($m[1]);
+    }
+    foreach ($candidates as $cand) {
+        $stmt = $db->prepare("SELECT email FROM users WHERE active = 1 AND (LOWER(email) = LOWER(:q) OR LOWER(name) = LOWER(:q)) LIMIT 1");
+        $stmt->execute([':q' => $cand]);
+        if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $addr = strtolower(trim((string)$row['email']));
+            if ($addr !== '' && $addr !== $exclude && filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                return $addr;
             }
         }
     }
-    return get_active_users_by_roles($db, ['client'], $exclude);
+    return null;
+}
+
+function get_default_email_templates(): array {
+    return [
+        'client_action_created' => [
+            'template_key'      => 'client_action_created',
+            'label'             => 'Waiting on Client — New Item',
+            'description'       => 'Sent when a new blocker or action item is posted in Waiting on Client.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] Action Needed: {{title}}',
+            'heading_template'  => 'New Item Waiting on Client',
+            'body_template'     => 'A new action item has been posted by {{actor}} for {{entity}} and requires client attention.',
+            'notify_requester'  => 0,
+            'notify_clients'    => 1,
+            'notify_admins'     => 0,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'title, entity, actor, waiting_on, project, details',
+        ],
+        'client_action_resolved' => [
+            'template_key'      => 'client_action_resolved',
+            'label'             => 'Waiting on Client — Resolved',
+            'description'       => 'Sent when a Waiting on Client item is marked done/resolved.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] Client Action Resolved: {{title}}',
+            'heading_template'  => 'Client Action Item Resolved',
+            'body_template'     => '{{actor}} marked this client action item as resolved.',
+            'notify_requester'  => 0,
+            'notify_clients'    => 0,
+            'notify_admins'     => 1,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'title, entity, actor, project, note',
+        ],
+        'approval_needed' => [
+            'template_key'      => 'approval_needed',
+            'label'             => 'Client Approval Needed',
+            'description'       => 'Sent when a project or task is created or moved to Pending Client Approval.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] Approval Needed: {{code}} — {{title}}',
+            'heading_template'  => 'Client Approval Needed',
+            'body_template'     => '{{code}} ({{title}}) is ready for client review and approval before work begins.',
+            'notify_requester'  => 1,
+            'notify_clients'    => 1,
+            'notify_admins'     => 0,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'code, title, type, entity, actor, status, summary, note',
+        ],
+        'project_approved' => [
+            'template_key'      => 'project_approved',
+            'label'             => 'Project Approved',
+            'description'       => 'Sent when a pending project or task is approved and routed to the queue.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] Approved: {{code}} — {{title}}',
+            'heading_template'  => 'Project Approved by Client',
+            'body_template'     => '{{actor}} approved {{code}} ({{title}}), and it has been routed to {{status}}.',
+            'notify_requester'  => 0,
+            'notify_clients'    => 0,
+            'notify_admins'     => 1,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'code, title, entity, actor, status, deposit',
+        ],
+        'project_submitted' => [
+            'template_key'      => 'project_submitted',
+            'label'             => 'New Project / Task Submitted',
+            'description'       => 'Sent when a new project, task, or break/fix request is submitted.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] New {{type}}: {{code}} — {{title}}',
+            'heading_template'  => 'New Portal Request Submitted',
+            'body_template'     => '{{actor}} submitted a new {{type}} request ({{code}}) for {{entity}}.',
+            'notify_requester'  => 0,
+            'notify_clients'    => 0,
+            'notify_admins'     => 1,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'code, title, type, entity, actor, status, summary',
+        ],
+        'project_scored' => [
+            'template_key'      => 'project_scored',
+            'label'             => 'Project ROI Scored & Routed',
+            'description'       => 'Sent when a project is scored on the 21-point ROI matrix.',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] {{code}} Scored {{score}}/21 — {{status}}',
+            'heading_template'  => 'Project ROI Score & Routing',
+            'body_template'     => '{{code}} ({{title}}) was scored {{score}} / 21 pts and routed to {{status}}.',
+            'notify_requester'  => 1,
+            'notify_clients'    => 1,
+            'notify_admins'     => 0,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'code, title, entity, actor, score, threshold, status, deposit',
+        ],
+        'status_changed' => [
+            'template_key'      => 'status_changed',
+            'label'             => 'Project Status Changed',
+            'description'       => 'Sent when a project or task status changes (Active, Completed, Billed, Deposit Paid, etc.).',
+            'enabled'           => 1,
+            'subject_template'  => '[Portal] {{code}} Status Updated: {{status}}',
+            'heading_template'  => 'Project Status Updated',
+            'body_template'     => '{{code}} ({{title}}) moved from {{previous_status}} to {{status}}.',
+            'notify_requester'  => 1,
+            'notify_clients'    => 1,
+            'notify_admins'     => 1,
+            'notify_operations' => 0,
+            'notify_billing'    => 0,
+            'available_vars'    => 'code, title, entity, actor, previous_status, status, deposit, note',
+        ],
+    ];
+}
+
+function ensure_email_templates_table(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS email_templates (
+            template_key TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            subject_template TEXT NOT NULL,
+            heading_template TEXT NOT NULL,
+            body_template TEXT NOT NULL,
+            notify_requester INTEGER NOT NULL DEFAULT 0,
+            notify_clients INTEGER NOT NULL DEFAULT 0,
+            notify_admins INTEGER NOT NULL DEFAULT 0,
+            notify_operations INTEGER NOT NULL DEFAULT 0,
+            notify_billing INTEGER NOT NULL DEFAULT 0,
+            available_vars TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    ");
+    $ins = $db->prepare('
+        INSERT OR IGNORE INTO email_templates (
+            template_key, label, description, enabled, subject_template, heading_template, body_template,
+            notify_requester, notify_clients, notify_admins, notify_operations, notify_billing, available_vars
+        ) VALUES (
+            :key, :label, :desc, :enabled, :subj, :head, :body,
+            :nreq, :ncli, :nadm, :nops, :nbil, :vars
+        )
+    ');
+    foreach (get_default_email_templates() as $tpl) {
+        $ins->execute([
+            ':key'     => $tpl['template_key'],
+            ':label'   => $tpl['label'],
+            ':desc'    => $tpl['description'],
+            ':enabled' => $tpl['enabled'],
+            ':subj'    => $tpl['subject_template'],
+            ':head'    => $tpl['heading_template'],
+            ':body'    => $tpl['body_template'],
+            ':nreq'    => $tpl['notify_requester'],
+            ':ncli'    => $tpl['notify_clients'],
+            ':nadm'    => $tpl['notify_admins'],
+            ':nops'    => $tpl['notify_operations'],
+            ':nbil'    => $tpl['notify_billing'],
+            ':vars'    => $tpl['available_vars'],
+        ]);
+    }
+}
+
+function get_email_templates(PDO $db): array {
+    ensure_email_templates_table($db);
+    $rows = $db->query('SELECT * FROM email_templates ORDER BY rowid ASC')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $r['enabled'] = (int)$r['enabled'];
+        $r['notify_requester'] = (int)$r['notify_requester'];
+        $r['notify_clients'] = (int)$r['notify_clients'];
+        $r['notify_admins'] = (int)$r['notify_admins'];
+        $r['notify_operations'] = (int)$r['notify_operations'];
+        $r['notify_billing'] = (int)$r['notify_billing'];
+    }
+    unset($r);
+    return $rows;
+}
+
+function render_template_string(string $tpl, array $vars): string {
+    return preg_replace_callback('/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/', function ($m) use ($vars) {
+        $k = strtolower($m[1]);
+        return array_key_exists($k, $vars) ? (string)$vars[$k] : '';
+    }, $tpl);
+}
+
+function resolve_template_recipients(PDO $db, array $tpl, string $requestedBy, string $excludeEmail): array {
+    $recipients = [];
+    if (!empty($tpl['notify_requester']) && $requestedBy !== '') {
+        $reqEmail = resolve_exact_requester_email($db, $requestedBy, $excludeEmail);
+        if ($reqEmail !== null) {
+            $recipients[$reqEmail] = $reqEmail;
+        }
+    }
+    $roles = [];
+    if (!empty($tpl['notify_clients'])) $roles[] = 'client';
+    if (!empty($tpl['notify_admins'])) $roles[] = 'admin';
+    if (!empty($tpl['notify_operations'])) $roles[] = 'operations';
+    if (!empty($tpl['notify_billing'])) $roles[] = 'billing';
+    if (!empty($roles)) {
+        foreach (get_active_users_by_roles($db, $roles, $excludeEmail) as $addr) {
+            $recipients[$addr] = $addr;
+        }
+    }
+    return array_values($recipients);
 }
 
 function format_portal_status_label(string $status): string {
@@ -104,11 +305,15 @@ function format_portal_status_label(string $status): string {
     };
 }
 
-function build_portal_email_bodies(string $heading, array $rows, ?string $anchor = null): array {
+function build_portal_email_bodies(string $heading, array $rows, ?string $anchor = null, string $introText = ''): array {
     $portalUrl = get_portal_url();
     $linkUrl = $portalUrl !== '' ? ($portalUrl . ($anchor ? '/#' . ltrim($anchor, '#') : '')) : '';
 
     $textLines = [$heading, str_repeat('=', strlen($heading)), ''];
+    if (trim($introText) !== '') {
+        $textLines[] = trim($introText);
+        $textLines[] = '';
+    }
     foreach ($rows as $label => $val) {
         $textLines[] = "{$label}: {$val}";
     }
@@ -124,13 +329,17 @@ function build_portal_email_bodies(string $heading, array $rows, ?string $anchor
             . '<td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;white-space:pre-line;">' . htmlspecialchars((string)$val) . '</td>'
             . '</tr>';
     }
+    $introHtml = trim($introText) !== ''
+        ? '<p style="margin:0 0 16px 0;font-size:14px;line-height:1.5;color:#334155;white-space:pre-line;">' . htmlspecialchars(trim($introText)) . '</p>'
+        : '';
     $ctaHtml = $linkUrl !== ''
         ? '<p style="margin-top:20px;"><a href="' . htmlspecialchars($linkUrl) . '" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:13px;">Open Portal</a></p>'
         : '';
     $html = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f8fafc;color:#0f172a;">'
         . '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">'
         . '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#4f46e5;margin-bottom:6px;">ICSC / Three Lanterns Portal</div>'
-        . '<h2 style="margin:0 0 16px 0;font-size:18px;color:#0f172a;">' . htmlspecialchars($heading) . '</h2>'
+        . '<h2 style="margin:0 0 12px 0;font-size:18px;color:#0f172a;">' . htmlspecialchars($heading) . '</h2>'
+        . $introHtml
         . '<table style="width:100%;border-collapse:collapse;font-size:13px;">' . $htmlRows . '</table>'
         . $ctaHtml
         . '</div></div>';
@@ -138,20 +347,37 @@ function build_portal_email_bodies(string $heading, array $rows, ?string $anchor
     return ['text' => implode("\n", $textLines), 'html' => $html];
 }
 
-function send_portal_notification(PDO $db, array $recipients, string $subject, string $heading, array $rows, ?string $anchor = null): array {
+function send_template_notification(PDO $db, string $templateKey, array $vars, array $rows, ?string $anchor = null, string $requestedBy = '', string $excludeEmail = ''): array {
     try {
-        $toList = array_values(array_unique(array_filter(array_map(fn($e) => strtolower(trim((string)$e)), $recipients))));
-        if (empty($toList)) {
-            return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => 'No recipients'];
+        ensure_email_templates_table($db);
+        $stmt = $db->prepare('SELECT * FROM email_templates WHERE template_key = :k LIMIT 1');
+        $stmt->execute([':k' => $templateKey]);
+        $tpl = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$tpl) {
+            return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => "Unknown template: {$templateKey}"];
+        }
+
+        $subject = trim(render_template_string((string)$tpl['subject_template'], $vars));
+        $heading = trim(render_template_string((string)$tpl['heading_template'], $vars));
+        $intro = trim(render_template_string((string)$tpl['body_template'], $vars));
+
+        $recipients = resolve_template_recipients($db, $tpl, $requestedBy, $excludeEmail);
+        if (empty($recipients)) {
+            return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => 'No recipients enabled/matched'];
         }
         if (!is_email_notifications_enabled($db)) {
-            notify_log('SKIPPED', implode(', ', $toList), $subject, 'email_notifications_enabled=0');
+            notify_log('SKIPPED', implode(', ', $recipients), $subject, 'email_notifications_enabled=0');
             return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => 'Email notifications disabled'];
         }
-        $bodies = build_portal_email_bodies($heading, $rows, $anchor);
-        return send_smtp_mail($toList, $subject, $bodies['text'], $bodies['html']);
+        if (empty($tpl['enabled'])) {
+            notify_log('SKIPPED', implode(', ', $recipients), $subject, "template_disabled={$templateKey}");
+            return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => "Template disabled: {$templateKey}"];
+        }
+
+        $bodies = build_portal_email_bodies($heading, $rows, $anchor, $intro);
+        return send_smtp_mail($recipients, $subject, $bodies['text'], $bodies['html']);
     } catch (Throwable $e) {
-        notify_log('FAILED', implode(', ', $recipients), $subject, $e->getMessage());
+        notify_log('FAILED', '', $templateKey, $e->getMessage());
         return ['ok' => false, 'sent' => false, 'skipped' => false, 'error' => $e->getMessage()];
     }
 }
@@ -496,9 +722,10 @@ try {
             'invoices'       => $invoices,
             'unbilled_logs'  => $unbilledLogs,
             'client_actions' => $clientActions,
-            'users'          => $users,
-            'access_logs'    => $accessLogs,
-            'billing_audit'  => $billingAudit,
+            'users'           => $users,
+            'access_logs'     => $accessLogs,
+            'billing_audit'   => $billingAudit,
+            'email_templates' => $user['role'] === 'admin' ? get_email_templates($db) : [],
         ]);
         exit;
     }
@@ -585,41 +812,60 @@ try {
         }
 
         $anchor = $isTaskOrBreakfix ? 'tasks' : 'queue';
+        $typeLabel = $requestType === 'breakfix' ? 'Break / Fix' : ucfirst($requestType);
+        $statusLabel = format_portal_status_label($status);
         if ($status === 'pending_approval') {
-            $clients = resolve_project_client_recipients($db, (string)($user['name'] ?? ''), (string)($user['email'] ?? ''));
             $rows = [
                 'Project'      => "{$code} — {$title}",
-                'Type'         => ucfirst($requestType),
+                'Type'         => $typeLabel,
                 'Entity'       => $entity,
                 'Submitted By' => (string)$user['name'],
                 'Status'       => 'Pending Client Approval',
                 'Summary'      => $goal,
             ];
-            send_portal_notification(
+            send_template_notification(
                 $db,
-                $clients,
-                "[Portal] Approval Needed: {$code} — {$title}",
-                'Client Approval Needed',
+                'approval_needed',
+                [
+                    'code'    => $code,
+                    'title'   => $title,
+                    'type'    => $typeLabel,
+                    'entity'  => $entity,
+                    'actor'   => (string)$user['name'],
+                    'status'  => 'Pending Client Approval',
+                    'summary' => $goal,
+                    'note'    => '',
+                ],
                 $rows,
-                $anchor
+                $anchor,
+                (string)($user['name'] ?? ''),
+                (string)($user['email'] ?? '')
             );
         } else {
-            $admins = get_active_users_by_roles($db, ['admin'], (string)($user['email'] ?? ''));
             $rows = [
                 'Item'         => "{$code} — {$title}",
-                'Type'         => ucfirst($requestType),
+                'Type'         => $typeLabel,
                 'Entity'       => $entity,
                 'Submitted By' => (string)$user['name'],
-                'Status'       => format_portal_status_label($status),
+                'Status'       => $statusLabel,
                 'Summary'      => $goal,
             ];
-            send_portal_notification(
+            send_template_notification(
                 $db,
-                $admins,
-                "[Portal] New " . ($isTaskOrBreakfix ? 'Task' : 'Project') . ": {$code} — {$title}",
-                'New Portal Request Submitted',
+                'project_submitted',
+                [
+                    'code'    => $code,
+                    'title'   => $title,
+                    'type'    => $typeLabel,
+                    'entity'  => $entity,
+                    'actor'   => (string)$user['name'],
+                    'status'  => $statusLabel,
+                    'summary' => $goal,
+                ],
                 $rows,
-                $anchor
+                $anchor,
+                (string)($user['name'] ?? ''),
+                (string)($user['email'] ?? '')
             );
         }
 
@@ -676,23 +922,34 @@ try {
         ]);
 
         if ($proj) {
-            $clients = resolve_project_client_recipients($db, (string)($proj['requested_by'] ?? ''), (string)($user['email'] ?? ''));
+            $statusLabel = format_portal_status_label($status);
+            $depositLabel = $deposit === 'required' ? '50% upfront deposit required to unlock Active Queue' : 'Not Required';
             $rows = [
                 'Project'   => $proj['code'] . ' — ' . $proj['title'],
                 'Entity'    => (string)($proj['entity'] ?? 'ICSC'),
                 'ROI Score' => "{$total} / 21 pts (Threshold: {$threshold} pts)",
-                'Routed To' => format_portal_status_label($status),
+                'Routed To' => $statusLabel,
             ];
             if ($deposit === 'required') {
-                $rows['Deposit'] = '50% upfront deposit required to unlock Active Queue';
+                $rows['Deposit'] = $depositLabel;
             }
-            send_portal_notification(
+            send_template_notification(
                 $db,
-                $clients,
-                "[Portal] {$proj['code']} Scored {$total}/21 — " . format_portal_status_label($status),
-                'Project ROI Score & Routing',
+                'project_scored',
+                [
+                    'code'      => (string)$proj['code'],
+                    'title'     => (string)$proj['title'],
+                    'entity'    => (string)($proj['entity'] ?? 'ICSC'),
+                    'actor'     => (string)$user['name'],
+                    'score'     => (string)$total,
+                    'threshold' => (string)$threshold,
+                    'status'    => $statusLabel,
+                    'deposit'   => $depositLabel,
+                ],
                 $rows,
-                'queue'
+                'queue',
+                (string)($proj['requested_by'] ?? ''),
+                (string)($user['email'] ?? '')
             );
         }
 
@@ -751,19 +1008,28 @@ try {
                 $stmt->execute([':id' => $id]);
 
                 if ($origProj) {
-                    $admins = get_active_users_by_roles($db, ['admin'], (string)($user['email'] ?? ''));
-                    send_portal_notification(
+                    send_template_notification(
                         $db,
-                        $admins,
-                        "[Portal] Deposit Approved: {$origProj['code']} — {$origProj['title']}",
-                        '50% Deposit Approved (Active)',
+                        'status_changed',
+                        [
+                            'code'            => (string)$origProj['code'],
+                            'title'           => (string)$origProj['title'],
+                            'entity'          => (string)($origProj['entity'] ?? 'ICSC'),
+                            'actor'           => (string)$user['name'],
+                            'previous_status' => format_portal_status_label((string)$origProj['status']),
+                            'status'          => 'Active (Deposit Paid)',
+                            'deposit'         => 'Paid',
+                            'note'            => '50% upfront deposit approved',
+                        ],
                         [
                             'Project'     => $origProj['code'] . ' — ' . $origProj['title'],
                             'Entity'      => (string)($origProj['entity'] ?? 'ICSC'),
                             'Approved By' => (string)$user['name'],
                             'New Status'  => 'Active (Deposit Paid)',
                         ],
-                        in_array($origProj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue'
+                        in_array($origProj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue',
+                        (string)($origProj['requested_by'] ?? ''),
+                        (string)($user['email'] ?? '')
                     );
                 }
 
@@ -790,23 +1056,33 @@ try {
         }
 
         if ($origProj && ($status !== $origProj['status'] || $deposit !== $origProj['deposit_status'])) {
-            $clients = resolve_project_client_recipients($db, (string)($origProj['requested_by'] ?? ''), (string)($user['email'] ?? ''));
             $statusLabel = format_portal_status_label($status);
             if ($deposit === 'paid' && $origProj['deposit_status'] !== 'paid') {
                 $statusLabel .= ' (Deposit Paid)';
             }
-            send_portal_notification(
+            $prevLabel = format_portal_status_label((string)$origProj['status']);
+            send_template_notification(
                 $db,
-                $clients,
-                "[Portal] {$origProj['code']} Status Updated: {$statusLabel}",
-                'Project Status Updated',
+                'status_changed',
+                [
+                    'code'            => (string)$origProj['code'],
+                    'title'           => (string)$origProj['title'],
+                    'entity'          => (string)($origProj['entity'] ?? 'ICSC'),
+                    'actor'           => (string)$user['name'],
+                    'previous_status' => $prevLabel,
+                    'status'          => $statusLabel,
+                    'deposit'         => $deposit === 'required' ? '50% deposit required' : ($deposit === 'paid' ? 'Paid' : 'Not Required'),
+                    'note'            => '',
+                ],
                 [
                     'Project'         => $origProj['code'] . ' — ' . $origProj['title'],
                     'Entity'          => (string)($origProj['entity'] ?? 'ICSC'),
-                    'Previous Status' => format_portal_status_label((string)$origProj['status']),
+                    'Previous Status' => $prevLabel,
                     'New Status'      => $statusLabel,
                 ],
-                in_array($origProj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue'
+                in_array($origProj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue',
+                (string)($origProj['requested_by'] ?? ''),
+                (string)($user['email'] ?? '')
             );
         }
 
@@ -875,23 +1151,32 @@ try {
         $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
         @exec($bgCmd);
 
-        $admins = get_active_users_by_roles($db, ['admin'], (string)($user['email'] ?? ''));
+        $statusLabel = format_portal_status_label($newStatus);
+        $depositLabel = $newDeposit === 'required' ? '50% deposit required' : 'Not Required';
         $rows = [
             'Project'     => $proj['code'] . ' — ' . $proj['title'],
             'Entity'      => (string)($proj['entity'] ?? 'ICSC'),
             'Approved By' => (string)$user['name'],
-            'Routed To'   => format_portal_status_label($newStatus),
+            'Routed To'   => $statusLabel,
         ];
         if ($newDeposit === 'required') {
-            $rows['Deposit'] = '50% deposit required';
+            $rows['Deposit'] = $depositLabel;
         }
-        send_portal_notification(
+        send_template_notification(
             $db,
-            $admins,
-            "[Portal] Approved: {$proj['code']} — {$proj['title']}",
-            'Project Approved by Client',
+            'project_approved',
+            [
+                'code'    => (string)$proj['code'],
+                'title'   => (string)$proj['title'],
+                'entity'  => (string)($proj['entity'] ?? 'ICSC'),
+                'actor'   => (string)$user['name'],
+                'status'  => $statusLabel,
+                'deposit' => $depositLabel,
+            ],
             $rows,
-            in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue'
+            in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue',
+            (string)($proj['requested_by'] ?? ''),
+            (string)($user['email'] ?? '')
         );
 
         echo json_encode(['ok' => true, 'status' => $newStatus, 'deposit_status' => $newDeposit]);
@@ -1014,8 +1299,9 @@ try {
         }
 
         if ($status !== $orig['status']) {
-            $clients = resolve_project_client_recipients($db, $reqBy, (string)($user['email'] ?? ''));
             $anchor = in_array($requestType, ['breakfix', 'task'], true) ? 'tasks' : 'queue';
+            $statusLabel = format_portal_status_label($status);
+            $prevLabel = format_portal_status_label((string)$orig['status']);
             if ($status === 'pending_approval') {
                 $rows = [
                     'Project'      => $orig['code'] . ' — ' . $title,
@@ -1027,31 +1313,51 @@ try {
                 if ($note !== '') {
                     $rows['Note'] = $note;
                 }
-                send_portal_notification(
+                send_template_notification(
                     $db,
-                    $clients,
-                    "[Portal] Approval Needed: {$orig['code']} — {$title}",
-                    'Client Approval Needed',
+                    'approval_needed',
+                    [
+                        'code'    => (string)$orig['code'],
+                        'title'   => $title,
+                        'type'    => ucfirst($requestType),
+                        'entity'  => $entity,
+                        'actor'   => (string)$user['name'],
+                        'status'  => 'Pending Client Approval',
+                        'summary' => $goal,
+                        'note'    => $note,
+                    ],
                     $rows,
-                    $anchor
+                    $anchor,
+                    $reqBy,
+                    (string)($user['email'] ?? '')
                 );
             } else {
                 $rows = [
                     'Project'         => $orig['code'] . ' — ' . $title,
                     'Entity'          => $entity,
-                    'Previous Status' => format_portal_status_label((string)$orig['status']),
-                    'New Status'      => format_portal_status_label($status),
+                    'Previous Status' => $prevLabel,
+                    'New Status'      => $statusLabel,
                 ];
                 if ($note !== '') {
                     $rows['Note'] = $note;
                 }
-                send_portal_notification(
+                send_template_notification(
                     $db,
-                    $clients,
-                    "[Portal] {$orig['code']} Status Changed: " . format_portal_status_label($status),
-                    'Project Status Updated',
+                    'status_changed',
+                    [
+                        'code'            => (string)$orig['code'],
+                        'title'           => $title,
+                        'entity'          => $entity,
+                        'actor'           => (string)$user['name'],
+                        'previous_status' => $prevLabel,
+                        'status'          => $statusLabel,
+                        'deposit'         => $depositStatus === 'required' ? '50% deposit required' : ($depositStatus === 'paid' ? 'Paid' : 'Not Required'),
+                        'note'            => $note,
+                    ],
                     $rows,
-                    $anchor
+                    $anchor,
+                    $reqBy,
+                    (string)($user['email'] ?? '')
                 );
             }
         }
@@ -1097,22 +1403,33 @@ try {
         $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
         @exec($bgCmd);
 
-        $clients = resolve_project_client_recipients($db, (string)($proj['requested_by'] ?? ''), (string)($user['email'] ?? ''));
+        $statusLabel = format_portal_status_label($newStatus);
+        $depositLabel = $newDeposit === 'required' ? '50% deposit required to unlock Active Queue' : 'Not Required';
         $rows = [
             'Project'    => $proj['code'] . ' — ' . $proj['title'],
             'Entity'     => (string)($proj['entity'] ?? 'ICSC'),
-            'New Status' => format_portal_status_label($newStatus),
+            'New Status' => $statusLabel,
         ];
         if ($newDeposit === 'required') {
-            $rows['Deposit'] = '50% deposit required to unlock Active Queue';
+            $rows['Deposit'] = $depositLabel;
         }
-        send_portal_notification(
+        send_template_notification(
             $db,
-            $clients,
-            "[Portal] {$proj['code']} Status Updated: " . format_portal_status_label($newStatus),
-            'Project Restored to Billable Queue',
+            'status_changed',
+            [
+                'code'            => (string)$proj['code'],
+                'title'           => (string)$proj['title'],
+                'entity'          => (string)($proj['entity'] ?? 'ICSC'),
+                'actor'           => (string)$user['name'],
+                'previous_status' => format_portal_status_label((string)($proj['status'] ?? 'non_billable')),
+                'status'          => $statusLabel,
+                'deposit'         => $depositLabel,
+                'note'            => 'Restored to billable queue',
+            ],
             $rows,
-            in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue'
+            in_array($proj['request_type'] ?? 'project', ['breakfix', 'task'], true) ? 'tasks' : 'queue',
+            (string)($proj['requested_by'] ?? ''),
+            (string)($user['email'] ?? '')
         );
 
         echo json_encode(['ok' => true, 'status' => $newStatus, 'deposit_status' => $newDeposit]);
@@ -1212,7 +1529,6 @@ try {
         ]);
         $newId = (int)$db->lastInsertId();
 
-        $clients = get_active_users_by_roles($db, ['client'], (string)($user['email'] ?? ''));
         $rows = [
             'Action Needed' => $title,
             'Entity'        => $entity,
@@ -1221,23 +1537,33 @@ try {
         if ($waitingOn !== '') {
             $rows['Waiting On'] = $waitingOn;
         }
+        $projDisplay = 'General';
         if ($projectId) {
             $pStmt = $db->prepare('SELECT code, title FROM projects WHERE id = :pid');
             $pStmt->execute([':pid' => $projectId]);
             if ($pRow = $pStmt->fetch(PDO::FETCH_ASSOC)) {
-                $rows['Linked Project'] = $pRow['code'] . ' — ' . $pRow['title'];
+                $projDisplay = $pRow['code'] . ' — ' . $pRow['title'];
+                $rows['Linked Project'] = $projDisplay;
             }
         }
         if ($details !== '') {
             $rows['Details'] = $details;
         }
-        send_portal_notification(
+        send_template_notification(
             $db,
-            $clients,
-            '[Portal] Action Needed: ' . $title,
-            'New Item Waiting on Client',
+            'client_action_created',
+            [
+                'title'      => $title,
+                'entity'     => $entity,
+                'actor'      => (string)$user['name'],
+                'waiting_on' => $waitingOn !== '' ? $waitingOn : 'Client',
+                'project'    => $projDisplay,
+                'details'    => $details,
+            ],
             $rows,
-            'client-actions'
+            'client-actions',
+            '',
+            (string)($user['email'] ?? '')
         );
 
         echo json_encode(['ok' => true, 'id' => $newId]);
@@ -1312,25 +1638,33 @@ try {
             $stmt->execute([':note' => $clientNote, ':rby' => $user['name'], ':id' => $id]);
 
             if ($caItem) {
-                $admins = get_active_users_by_roles($db, ['admin'], (string)($user['email'] ?? ''));
+                $noteDisplay = $clientNote !== '' ? $clientNote : '—';
+                $projDisplay = !empty($caItem['project_code'])
+                    ? ($caItem['project_code'] . ' — ' . ($caItem['project_title'] ?? ''))
+                    : 'General';
                 $rows = [
-                    'Action Item' => (string)$caItem['title'],
-                    'Entity'      => (string)($caItem['entity'] ?? 'ICSC'),
-                    'Resolved By' => (string)$user['name'],
+                    'Action Item'    => (string)$caItem['title'],
+                    'Entity'         => (string)($caItem['entity'] ?? 'ICSC'),
+                    'Linked Project' => $projDisplay,
+                    'Resolved By'    => (string)$user['name'],
                 ];
-                if (!empty($caItem['project_code'])) {
-                    $rows['Linked Project'] = $caItem['project_code'] . ' — ' . ($caItem['project_title'] ?? '');
-                }
                 if ($clientNote !== '') {
                     $rows['Client Note'] = $clientNote;
                 }
-                send_portal_notification(
+                send_template_notification(
                     $db,
-                    $admins,
-                    '[Portal] Client Action Resolved: ' . (string)$caItem['title'],
-                    'Client Action Item Resolved',
+                    'client_action_resolved',
+                    [
+                        'title'   => (string)$caItem['title'],
+                        'entity'  => (string)($caItem['entity'] ?? 'ICSC'),
+                        'actor'   => (string)$user['name'],
+                        'project' => $projDisplay,
+                        'note'    => $noteDisplay,
+                    ],
                     $rows,
-                    'client-actions'
+                    'client-actions',
+                    '',
+                    (string)($user['email'] ?? '')
                 );
             }
         } else {
@@ -1359,6 +1693,87 @@ try {
         exit;
     }
 
+    if ($action === 'save_email_template' && $method === 'POST') {
+        require_auth(['admin']);
+        ensure_email_templates_table($db);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $key = trim((string)($data['template_key'] ?? ''));
+        $defaults = get_default_email_templates();
+        if ($key === '' || !isset($defaults[$key])) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid email template key']);
+            exit;
+        }
+
+        if (!empty($data['reset'])) {
+            $def = $defaults[$key];
+            $upd = $db->prepare('
+                UPDATE email_templates
+                SET enabled = :enabled,
+                    subject_template = :subj,
+                    heading_template = :head,
+                    body_template = :body,
+                    notify_requester = :nreq,
+                    notify_clients = :ncli,
+                    notify_admins = :nadm,
+                    notify_operations = :nops,
+                    notify_billing = :nbil,
+                    updated_at = datetime("now")
+                WHERE template_key = :key
+            ');
+            $upd->execute([
+                ':enabled' => $def['enabled'],
+                ':subj'    => $def['subject_template'],
+                ':head'    => $def['heading_template'],
+                ':body'    => $def['body_template'],
+                ':nreq'    => $def['notify_requester'],
+                ':ncli'    => $def['notify_clients'],
+                ':nadm'    => $def['notify_admins'],
+                ':nops'    => $def['notify_operations'],
+                ':nbil'    => $def['notify_billing'],
+                ':key'     => $key,
+            ]);
+        } else {
+            $subj = trim((string)($data['subject_template'] ?? ''));
+            $head = trim((string)($data['heading_template'] ?? ''));
+            $body = trim((string)($data['body_template'] ?? ''));
+            if ($subj === '' || $head === '') {
+                http_response_code(400);
+                echo json_encode(['error' => 'Subject and heading templates are required']);
+                exit;
+            }
+            $upd = $db->prepare('
+                UPDATE email_templates
+                SET enabled = :enabled,
+                    subject_template = :subj,
+                    heading_template = :head,
+                    body_template = :body,
+                    notify_requester = :nreq,
+                    notify_clients = :ncli,
+                    notify_admins = :nadm,
+                    notify_operations = :nops,
+                    notify_billing = :nbil,
+                    updated_at = datetime("now")
+                WHERE template_key = :key
+            ');
+            $upd->execute([
+                ':enabled' => !empty($data['enabled']) ? 1 : 0,
+                ':subj'    => $subj,
+                ':head'    => $head,
+                ':body'    => $body,
+                ':nreq'    => !empty($data['notify_requester']) ? 1 : 0,
+                ':ncli'    => !empty($data['notify_clients']) ? 1 : 0,
+                ':nadm'    => !empty($data['notify_admins']) ? 1 : 0,
+                ':nops'    => !empty($data['notify_operations']) ? 1 : 0,
+                ':nbil'    => !empty($data['notify_billing']) ? 1 : 0,
+                ':key'     => $key,
+            ]);
+        }
+
+        echo json_encode(['ok' => true, 'email_templates' => get_email_templates($db)]);
+        exit;
+    }
+
     if ($action === 'send_test_email' && $method === 'POST') {
         $user = require_auth(['admin']);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -1368,13 +1783,55 @@ try {
             echo json_encode(['ok' => false, 'error' => 'Valid recipient email address required']);
             exit;
         }
-        $rows = [
-            'Sent By'       => (string)($user['name'] ?? '') . ' (' . (string)($user['email'] ?? '') . ')',
-            'Timestamp'     => gmdate('Y-m-d H:i:s') . ' UTC',
-            'Notifications' => is_email_notifications_enabled($db) ? 'Enabled' : 'Disabled (test email sent directly)',
-        ];
-        $bodies = build_portal_email_bodies('Portal SMTP Test Email', $rows, 'admin');
-        $res = send_smtp_mail($to, '[Portal] SMTP Test Email — ICSC / Three Lanterns', $bodies['text'], $bodies['html']);
+        $tplKey = trim((string)($data['template_key'] ?? ''));
+        if ($tplKey !== '') {
+            ensure_email_templates_table($db);
+            $stmt = $db->prepare('SELECT * FROM email_templates WHERE template_key = :k LIMIT 1');
+            $stmt->execute([':k' => $tplKey]);
+            $tpl = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$tpl) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Email template not found']);
+                exit;
+            }
+            $sampleVars = [
+                'code'            => 'PRJ-042',
+                'title'           => 'Sample Portal Notification',
+                'type'            => 'Project',
+                'entity'          => 'ICSC',
+                'actor'           => (string)($user['name'] ?? 'Admin'),
+                'previous_status' => 'Intake',
+                'status'          => 'Active',
+                'score'           => '18',
+                'threshold'       => '15',
+                'deposit'         => 'Not Required',
+                'waiting_on'      => 'Client',
+                'project'         => 'PRJ-042 — Sample Portal Notification',
+                'details'         => 'Sample details text for template preview.',
+                'summary'         => 'Sample project summary for template preview.',
+                'note'            => 'Sample note from test send.',
+            ];
+            $subject = '[TEST] ' . render_template_string((string)$tpl['subject_template'], $sampleVars);
+            $heading = render_template_string((string)$tpl['heading_template'], $sampleVars);
+            $intro = render_template_string((string)$tpl['body_template'], $sampleVars);
+            $rows = [
+                'Template' => (string)$tpl['label'] . " ({$tplKey})",
+                'Project'  => 'PRJ-042 — Sample Portal Notification',
+                'Entity'   => 'ICSC',
+                'Status'   => 'Active',
+                'Sent By'  => (string)($user['name'] ?? '') . ' (' . (string)($user['email'] ?? '') . ')',
+            ];
+            $bodies = build_portal_email_bodies($heading, $rows, 'admin', $intro);
+            $res = send_smtp_mail($to, $subject, $bodies['text'], $bodies['html']);
+        } else {
+            $rows = [
+                'Sent By'       => (string)($user['name'] ?? '') . ' (' . (string)($user['email'] ?? '') . ')',
+                'Timestamp'     => gmdate('Y-m-d H:i:s') . ' UTC',
+                'Notifications' => is_email_notifications_enabled($db) ? 'Enabled' : 'Disabled (test email sent directly)',
+            ];
+            $bodies = build_portal_email_bodies('Portal SMTP Test Email', $rows, 'admin');
+            $res = send_smtp_mail($to, '[Portal] SMTP Test Email — ICSC / Three Lanterns', $bodies['text'], $bodies['html']);
+        }
         echo json_encode([
             'ok'      => (bool)$res['sent'],
             'to'      => $to,

@@ -724,6 +724,86 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           </table>
         </div>
       </div>
+
+      <div class="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900 dark:text-white">Email Templates &amp; Recipient Routing <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">Admin Only</span></h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Customize notification subjects, headings, and intro messages, and toggle which roles receive each alert.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div id="email-templates-list" class="space-y-2"></div>
+
+          <form id="email-template-form" onsubmit="saveEmailTemplate(event)" class="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-4 space-y-4">
+            <input type="hidden" id="tpl-key" />
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h3 id="tpl-title" class="text-sm font-semibold text-slate-900 dark:text-white">Select a template</h3>
+                <p id="tpl-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+              </div>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                <input type="checkbox" id="tpl-enabled" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                <span>Enabled</span>
+              </label>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Who Should Receive This Email</div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="tpl-notify-requester" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                  <span>Requester</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="tpl-notify-clients" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                  <span>Clients</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="tpl-notify-admins" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                  <span>Admins</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="tpl-notify-operations" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                  <span>Operations</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="tpl-notify-billing" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600" />
+                  <span>Billing</span>
+                </label>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">The user who performs the action is automatically excluded from receiving their own alert.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="tpl-subject" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Subject Template</label>
+                <input type="text" id="tpl-subject" required onfocus="trackTplFocus('tpl-subject')" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label for="tpl-heading" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Email Heading</label>
+                <input type="text" id="tpl-heading" required onfocus="trackTplFocus('tpl-heading')" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label for="tpl-body" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Intro Message Body</label>
+              <textarea id="tpl-body" rows="3" onfocus="trackTplFocus('tpl-body')" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"></textarea>
+            </div>
+
+            <div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mb-1">Available variables (click to insert into last focused field):</div>
+              <div id="tpl-vars" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="tpl-save-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold">Save Template</button>
+              <button id="tpl-test-btn" type="button" onclick="sendTemplateTestEmail()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold">Send Test</button>
+              <button type="button" onclick="resetEmailTemplate()" class="px-3 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white ml-auto">Reset Default</button>
+            </div>
+            <div id="tpl-status" class="hidden text-xs font-medium rounded-lg px-3 py-2"></div>
+          </form>
+        </div>
+      </div>
     </section>
     <?php endif; ?>
   </main>
@@ -1344,6 +1424,198 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         }).join('');
         renderAccessLogs();
         renderBillingAudit();
+        renderEmailTemplates();
+      }
+    }
+
+    let SELECTED_TEMPLATE_KEY = 'client_action_created';
+    let LAST_TPL_INPUT_ID = 'tpl-body';
+
+    function trackTplFocus(id) {
+      LAST_TPL_INPUT_ID = id;
+    }
+
+    function insertTemplateVar(varName) {
+      const el = document.getElementById(LAST_TPL_INPUT_ID) || document.getElementById('tpl-body');
+      if (!el) return;
+      const token = `{{${varName}}}`;
+      const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+      const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+      el.value = el.value.slice(0, start) + token + el.value.slice(end);
+      el.focus();
+      const pos = start + token.length;
+      if (typeof el.setSelectionRange === 'function') el.setSelectionRange(pos, pos);
+    }
+
+    function renderEmailTemplates() {
+      if (ROLE !== 'admin') return;
+      const list = STATE?.email_templates || [];
+      const listBox = document.getElementById('email-templates-list');
+      if (!listBox) return;
+      if (!list.length) {
+        listBox.innerHTML = '<div class="text-xs text-slate-400 p-3">No templates available.</div>';
+        return;
+      }
+      if (!list.some(t => t.template_key === SELECTED_TEMPLATE_KEY)) {
+        SELECTED_TEMPLATE_KEY = list[0].template_key;
+      }
+      listBox.innerHTML = list.map(t => {
+        const active = t.template_key === SELECTED_TEMPLATE_KEY;
+        const roles = [];
+        if (Number(t.notify_requester)) roles.push('Requester');
+        if (Number(t.notify_clients)) roles.push('Clients');
+        if (Number(t.notify_admins)) roles.push('Admins');
+        if (Number(t.notify_operations)) roles.push('Ops');
+        if (Number(t.notify_billing)) roles.push('Billing');
+        const enabledBadge = Number(t.enabled)
+          ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">On</span>'
+          : '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">Off</span>';
+        const rolePills = roles.length
+          ? roles.map(r => `<span class="px-1.5 py-0.5 rounded text-[10px] bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70">${r}</span>`).join('')
+          : '<span class="text-[10px] text-amber-600 dark:text-amber-400">No recipients selected</span>';
+        return `
+          <button type="button" onclick="selectEmailTemplate('${escapeHtml(t.template_key)}')" class="w-full text-left rounded-xl border p-3 transition-colors ${active ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 hover:bg-slate-100 dark:hover:bg-slate-800/60'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-900 dark:text-white">${escapeHtml(t.label)}</span>
+              ${enabledBadge}
+            </div>
+            <div class="flex flex-wrap gap-1 mt-1.5">${rolePills}</div>
+          </button>
+        `;
+      }).join('');
+      populateEmailTemplateEditor();
+    }
+
+    function selectEmailTemplate(key) {
+      SELECTED_TEMPLATE_KEY = key;
+      const st = document.getElementById('tpl-status');
+      if (st) st.classList.add('hidden');
+      renderEmailTemplates();
+    }
+
+    function populateEmailTemplateEditor() {
+      const tpl = (STATE?.email_templates || []).find(t => t.template_key === SELECTED_TEMPLATE_KEY);
+      if (!tpl) return;
+      document.getElementById('tpl-key').value = tpl.template_key;
+      document.getElementById('tpl-title').textContent = tpl.label || tpl.template_key;
+      document.getElementById('tpl-desc').textContent = tpl.description || '';
+      document.getElementById('tpl-enabled').checked = Boolean(Number(tpl.enabled));
+      document.getElementById('tpl-notify-requester').checked = Boolean(Number(tpl.notify_requester));
+      document.getElementById('tpl-notify-clients').checked = Boolean(Number(tpl.notify_clients));
+      document.getElementById('tpl-notify-admins').checked = Boolean(Number(tpl.notify_admins));
+      document.getElementById('tpl-notify-operations').checked = Boolean(Number(tpl.notify_operations));
+      document.getElementById('tpl-notify-billing').checked = Boolean(Number(tpl.notify_billing));
+      document.getElementById('tpl-subject').value = tpl.subject_template || '';
+      document.getElementById('tpl-heading').value = tpl.heading_template || '';
+      document.getElementById('tpl-body').value = tpl.body_template || '';
+
+      const varsBox = document.getElementById('tpl-vars');
+      if (varsBox) {
+        const vars = String(tpl.available_vars || '').split(',').map(s => s.trim()).filter(Boolean);
+        varsBox.innerHTML = vars.map(v =>
+          `<button type="button" onclick="insertTemplateVar('${escapeHtml(v)}')" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono text-[11px]" title="Click to insert {{${escapeHtml(v)}}}">{{${escapeHtml(v)}}}</button>`
+        ).join('');
+      }
+    }
+
+    async function saveEmailTemplate(e) {
+      e.preventDefault();
+      const btn = document.getElementById('tpl-save-btn');
+      const statusEl = document.getElementById('tpl-status');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      if (statusEl) statusEl.classList.add('hidden');
+      try {
+        const payload = {
+          template_key: document.getElementById('tpl-key').value,
+          enabled: document.getElementById('tpl-enabled').checked,
+          notify_requester: document.getElementById('tpl-notify-requester').checked,
+          notify_clients: document.getElementById('tpl-notify-clients').checked,
+          notify_admins: document.getElementById('tpl-notify-admins').checked,
+          notify_operations: document.getElementById('tpl-notify-operations').checked,
+          notify_billing: document.getElementById('tpl-notify-billing').checked,
+          subject_template: document.getElementById('tpl-subject').value,
+          heading_template: document.getElementById('tpl-heading').value,
+          body_template: document.getElementById('tpl-body').value
+        };
+        const res = await fetch('/api.php?action=save_email_template', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save template');
+        STATE.email_templates = data.email_templates || STATE.email_templates;
+        renderEmailTemplates();
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+          statusEl.textContent = '✓ Email template and recipient toggles saved.';
+        }
+        showToast('Email template saved.', 'success');
+      } catch (err) {
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+          statusEl.textContent = err.message || 'Failed to save template.';
+        }
+        showToast(err.message || 'Failed to save template', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Template'; }
+      }
+    }
+
+    async function resetEmailTemplate() {
+      const key = document.getElementById('tpl-key')?.value;
+      if (!key) return;
+      const ok = await appConfirm({
+        title: 'Reset Email Template',
+        message: 'Restore the default subject, heading, message body, and recipient toggles for this template?',
+        confirmText: 'Reset Default'
+      });
+      if (!ok) return;
+      const res = await fetch('/api.php?action=save_email_template', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template_key: key, reset: true })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        STATE.email_templates = data.email_templates || STATE.email_templates;
+        renderEmailTemplates();
+        showToast('Template reset to defaults.', 'success');
+      } else {
+        showToast(data.error || 'Failed to reset template', 'error');
+      }
+    }
+
+    async function sendTemplateTestEmail() {
+      const key = document.getElementById('tpl-key')?.value;
+      const btn = document.getElementById('tpl-test-btn');
+      const statusEl = document.getElementById('tpl-status');
+      if (!key) return;
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+      if (statusEl) statusEl.classList.add('hidden');
+      try {
+        const res = await fetch('/api.php?action=send_test_email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ template_key: key })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to send test email');
+        const msg = `Test email for "${key}" sent to ${data.to}.`;
+        showToast(msg, 'success');
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+          statusEl.textContent = `✓ ${msg}`;
+        }
+      } catch (err) {
+        const msg = err.message || 'Failed to send test email';
+        showToast(msg, 'error');
+        if (statusEl) {
+          statusEl.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+          statusEl.textContent = msg;
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send Test'; }
       }
     }
 
