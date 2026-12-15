@@ -3386,8 +3386,14 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           <input type="date" id="gen-inv-create-date" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Due Date</label>
-          <input type="date" id="gen-inv-due-date" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Due Date</label>
+            <div class="flex items-center gap-1">
+              <button type="button" id="gen-inv-net15-btn" onclick="setInvoiceNetDays(15)" class="px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Net 15</button>
+              <button type="button" id="gen-inv-net30-btn" onclick="setInvoiceNetDays(30)" class="px-2 py-0.5 rounded text-[10px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition">Net 30</button>
+            </div>
+          </div>
+          <input type="date" id="gen-inv-due-date" oninput="updateNetButtonsState(0)" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
         </div>
       </div>
       <div>
@@ -3461,10 +3467,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       btn.className = 'px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition';
 
       const today = new Date();
-      const due = new Date(today.getTime() + 30 * 86400000);
       const toLocalYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       document.getElementById('gen-inv-create-date').value = toLocalYmd(today);
-      document.getElementById('gen-inv-due-date').value = toLocalYmd(due);
+      setInvoiceNetDays(30);
       document.getElementById('gen-inv-notes').value = '';
 
       const grouped = new Map();
@@ -3498,6 +3503,28 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       document.getElementById('gen-inv-total-hours').textContent = `${totH.toFixed(2).replace(/\.00$/, '')}h`;
       document.getElementById('gen-inv-total-amount').textContent = fmtMoney(totA);
       document.getElementById('generate-invoice-modal').classList.remove('hidden');
+    }
+
+    function updateNetButtonsState(activeDays) {
+      const n15 = document.getElementById('gen-inv-net15-btn');
+      const n30 = document.getElementById('gen-inv-net30-btn');
+      const activeCls = 'px-2 py-0.5 rounded text-[10px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition';
+      const idleCls = 'px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      if (n15) n15.className = activeDays === 15 ? activeCls : idleCls;
+      if (n30) n30.className = activeDays === 30 ? activeCls : idleCls;
+    }
+
+    function setInvoiceNetDays(days) {
+      const createEl = document.getElementById('gen-inv-create-date');
+      const dueEl = document.getElementById('gen-inv-due-date');
+      if (!dueEl) return;
+      const parts = String(createEl?.value || '').trim().split('-').map(Number);
+      const base = (parts.length === 3 && parts.every(n => !isNaN(n) && n > 0))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+      base.setDate(base.getDate() + Number(days));
+      dueEl.value = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+      updateNetButtonsState(Number(days));
     }
 
     function closeGenerateInvoiceModal() {
