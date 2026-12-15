@@ -3462,8 +3462,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
 
       const today = new Date();
       const due = new Date(today.getTime() + 30 * 86400000);
-      document.getElementById('gen-inv-create-date').value = today.toISOString().slice(0, 10);
-      document.getElementById('gen-inv-due-date').value = due.toISOString().slice(0, 10);
+      const toLocalYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      document.getElementById('gen-inv-create-date').value = toLocalYmd(today);
+      document.getElementById('gen-inv-due-date').value = toLocalYmd(due);
       document.getElementById('gen-inv-notes').value = '';
 
       const grouped = new Map();

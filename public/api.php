@@ -2236,13 +2236,13 @@ try {
         }
         foreach ($auditResult['reconciliation'] ?? [] as $rec) {
             $rc = strtoupper((string)($rec['code'] ?? ''));
-            if (isset($selectedCodes[$rc]) && ((float)($rec['draft_qty'] ?? 0) > 0 || (float)($rec['invoiced_qty'] ?? 0) > 0)) {
-                $invList = array_merge($rec['draft_invoices'] ?? [], $rec['invoice_numbers'] ?? []);
+            if (isset($selectedCodes[$rc]) && (float)($rec['draft_qty'] ?? 0) > 0) {
+                $draftList = $rec['draft_invoices'] ?? [];
                 $preFlags[] = [
                     'severity' => 'medium',
-                    'type'     => 'Existing FreshBooks Invoice',
+                    'type'     => 'Existing FreshBooks Draft',
                     'code'     => $rec['code'],
-                    'message'  => "{$rec['code']} already has hours on FreshBooks invoice(s): " . implode(', ', array_map(fn($n) => '#' . $n, $invList)) . '.',
+                    'message'  => "{$rec['code']} already has {$rec['draft_qty']}h on an unsent FreshBooks draft invoice: " . implode(', ', array_map(fn($n) => '#' . $n, $draftList)) . '.',
                 ];
             }
         }
