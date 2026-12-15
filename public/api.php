@@ -2454,6 +2454,134 @@ try {
         exit;
     }
 
+    if ($action === 'quick_log' && $method === 'POST') {
+        $adminUser = require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $mode = (($data['mode'] ?? 'new_task') === 'existing') ? 'existing' : 'new_task';
+        $minutes = (float)($data['minutes'] ?? 0);
+        $hours = $minutes > 0 ? round($minutes / 60.0, 4) : round((float)($data['hours'] ?? 0), 4);
+        $note = trim((string)($data['note'] ?? ''));
+
+        $rawLoggedAt = trim((string)($data['logged_at'] ?? ''));
+        $loggedAt = null;
+        if ($rawLoggedAt !== '') {
+            $ts = strtotime($rawLoggedAt . (preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $rawLoggedAt) ? '' : ' UTC'));
+            if ($ts !== false) {
+                $loggedAt = gmdate('Y-m-d H:i:s', $ts);
+            }
+        }
+
+        if ($hours <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Duration must be greater than 0.']);
+            exit;
+        }
+
+        $db->beginTransaction();
+        try {
+            $projectId = 0;
+            $code = '';
+
+            if ($mode === 'existing') {
+                $projectId = (int)($data['project_id'] ?? 0);
+                if ($projectId <= 0) {
+                    throw new RuntimeException('Select an existing project or task.');
+                }
+                $pStmt = $db->prepare('SELECT id, code, title, status FROM projects WHERE id = ? LIMIT 1');
+                $pStmt->execute([$projectId]);
+                $proj = $pStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$proj) {
+                    throw new RuntimeException('Selected project/task not found.');
+                }
+                if ((string)$proj['status'] === 'non_billable') {
+                    throw new RuntimeException("Project {$proj['code']} is marked non-billable.");
+                }
+                $code = (string)$proj['code'];
+                if ($note === '') {
+                    $note = 'Ad-hoc support work';
+                }
+            } else {
+                $title = trim((string)($data['title'] ?? ''));
+                if ($title === '') {
+                    throw new RuntimeException('Task title is required.');
+                }
+                $entity = trim((string)($data['entity'] ?? 'ICSC')) ?: 'ICSC';
+                $status = (($data['status'] ?? 'active') === 'completed') ? 'completed' : 'active';
+                $settings = get_settings_map($db);
+                $rate = (float)($settings['default_rate_usd'] ?? 90.00);
+
+                $seqStmt = $db->prepare("SELECT COALESCE(MAX(CAST(SUBSTR(code, 5) AS INTEGER)), 0) + 1 FROM projects WHERE code LIKE 'TSK-%'");
+                $seqStmt->execute();
+                $nextNum = (int)$seqStmt->fetchColumn();
+                $code = sprintf('TSK-%03d', $nextNum);
+
+                $goal = $note !== '' ? $note : $title;
+                $insProj = $db->prepare("
+                    INSERT INTO projects (code, title, request_type, entity, requested_by, problem_goal, scope_details, status, est_hours, hourly_rate, deposit_status)
+                    VALUES (:code, :title, 'breakfix', :entity, :req, :goal, '', :status, :hours, :rate, 'na')
+                ");
+                $insProj->execute([
+                    ':code'   => $code,
+                    ':title'  => $title,
+                    ':entity' => $entity,
+                    ':req'    => $adminUser['name'] ?? $adminUser['email'] ?? 'Jonathan Kosakowski',
+                    ':goal'   => $goal,
+                    ':status' => $status,
+                    ':hours'  => $hours,
+                    ':rate'   => $rate,
+                ]);
+                $projectId = (int)$db->lastInsertId();
+                if ($note === '') {
+                    $note = $title;
+                }
+            }
+
+            if ($loggedAt !== null) {
+                $insTl = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed, logged_at) VALUES (:pid, :hrs, :note, 0, :logged_at)');
+                $insTl->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note, ':logged_at' => $loggedAt]);
+            } else {
+                $insTl = $db->prepare('INSERT INTO time_logs (project_id, hours, note, billed) VALUES (:pid, :hrs, :note, 0)');
+                $insTl->execute([':pid' => $projectId, ':hrs' => $hours, ':note' => $note]);
+            }
+
+            $secsTotal = (int)round($hours * 3600);
+            $dH = intdiv($secsTotal, 3600);
+            $dM = intdiv($secsTotal % 3600, 60);
+            $dS = $secsTotal % 60;
+            $dParts = [];
+            if ($dH > 0) $dParts[] = "{$dH}h";
+            if ($dM > 0) $dParts[] = "{$dM}m";
+            if ($dS > 0) $dParts[] = "{$dS}s";
+            $durFmt = count($dParts) > 0 ? implode(' ', $dParts) : '0m';
+
+            $insLog = $db->prepare('INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)');
+            $insLog->execute([
+                $projectId,
+                $adminUser['name'] ?? $adminUser['email'] ?? 'Admin',
+                $mode === 'new_task' ? "Quick-logged {$durFmt} on new {$code}" : "Quick-logged {$durFmt} on {$code}",
+                $note,
+            ]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+            exit;
+        }
+
+        $bgCmd = '/usr/bin/python3.12 ' . escapeshellarg(__DIR__ . '/../scripts/freshbooks_sync.py') . ' >> ' . escapeshellarg(__DIR__ . '/../data/sync.log') . ' 2>&1 &';
+        @exec($bgCmd);
+
+        echo json_encode([
+            'ok'         => true,
+            'project_id' => $projectId,
+            'code'       => $code,
+            'hours'      => $hours,
+        ]);
+        exit;
+    }
+
     http_response_code(404);
     echo json_encode(['error' => 'Unknown endpoint']);
 } catch (Throwable $e) {

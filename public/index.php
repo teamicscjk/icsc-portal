@@ -279,6 +279,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <button onclick="switchTab('intake')" id="tab-btn-intake" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">➕ Submit Request</button>
       <?php endif; ?>
       <?php if ($user['role'] === 'admin'): ?>
+      <button type="button" onclick="openQuickLogModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition">⚡ Quick Log</button>
       <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800">⚙️ Admin &amp; Access Control <span id="admin-audit-badge" class="hidden ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold">0</span></button>
       <?php endif; ?>
       <div class="relative w-full sm:w-72 sm:ml-auto">
@@ -2898,6 +2899,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeScoreModal();
         closeInvoiceModal();
         closeGenerateInvoiceModal();
+        closeQuickLogModal();
         closeResolveClientActionModal();
         closeEditClientActionModal();
         closePasskeysModal();
@@ -3658,6 +3660,186 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         btn.textContent = origTxt;
       } finally {
         btn.disabled = false;
+      }
+    }
+  </script>
+  <!-- QUICK LOG (AD-HOC) MODAL -->
+  <div id="quick-log-modal" onclick="if(event.target===this) closeQuickLogModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitQuickLog(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">⚡ Quick Log (Ad-Hoc)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Create a new TSK- Break/Fix or log time to an existing one</p>
+        </div>
+        <button type="button" onclick="closeQuickLogModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold">&times;</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" id="ql-mode-new" onclick="setQuickLogMode('new_task')" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition">New Ad-Hoc TSK</button>
+        <button type="button" id="ql-mode-existing" onclick="setQuickLogMode('existing')" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Existing Project / Task</button>
+      </div>
+
+      <div id="ql-new-fields" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Task Title</label>
+          <input type="text" id="ql-title" placeholder="e.g., Email bounce troubleshooting" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Entity</label>
+            <select id="ql-entity" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+              <option value="ICSC">ICSC</option>
+              <option value="Three Lanterns">Three Lanterns</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Task Status</label>
+            <select id="ql-status" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+              <option value="active">Active (stay open)</option>
+              <option value="completed">Completed (one-off done)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="ql-existing-fields" class="hidden">
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Project / Task</label>
+        <select id="ql-project-id" onchange="updateQuickLogPreview()" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"></select>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Duration (minutes)</label>
+          <span id="ql-duration-preview" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">15m • $22.50</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <input type="number" id="ql-minutes" min="1" step="1" value="15" oninput="updateQuickLogPreview()" required class="w-24 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-white">
+          <button type="button" onclick="setQuickLogMinutes(5)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">5m</button>
+          <button type="button" onclick="setQuickLogMinutes(10)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">10m</button>
+          <button type="button" onclick="setQuickLogMinutes(15)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">15m</button>
+          <button type="button" onclick="setQuickLogMinutes(30)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">30m</button>
+          <button type="button" onclick="setQuickLogMinutes(45)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">45m</button>
+          <button type="button" onclick="setQuickLogMinutes(60)" class="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">1h</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Work Note</label>
+        <textarea id="ql-note" rows="2" placeholder="What did you work on or fix?" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Date &amp; Time</label>
+        <input type="datetime-local" id="ql-logged-at" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" onclick="closeQuickLogModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+        <button type="submit" id="ql-submit-btn" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">Save &amp; Log Time</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    let QL_MODE = 'new_task';
+
+    function openQuickLogModal() {
+      const sel = document.getElementById('ql-project-id');
+      if (sel) {
+        const activeItems = (STATE?.projects || [])
+          .filter(p => !['billed', 'non_billable'].includes(String(p.status || '')))
+          .sort((a, b) => String(b.code).startsWith('TSK') - String(a.code).startsWith('TSK'));
+        sel.innerHTML = activeItems.map(p => `<option value="${Number(p.id)}" data-rate="${Number(p.hourly_rate || 90)}">${escapeHtml(p.code)} — ${escapeHtml(p.title)}</option>`).join('');
+      }
+      document.getElementById('ql-title').value = '';
+      document.getElementById('ql-note').value = '';
+      document.getElementById('ql-minutes').value = '15';
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      document.getElementById('ql-logged-at').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      setQuickLogMode('new_task');
+      updateQuickLogPreview();
+      document.getElementById('quick-log-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('ql-title')?.focus(), 50);
+    }
+
+    function closeQuickLogModal() {
+      document.getElementById('quick-log-modal')?.classList.add('hidden');
+    }
+
+    function setQuickLogMode(mode) {
+      QL_MODE = mode === 'existing' ? 'existing' : 'new_task';
+      const newBtn = document.getElementById('ql-mode-new');
+      const exBtn = document.getElementById('ql-mode-existing');
+      const activeCls = 'flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition';
+      const idleCls = 'flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      if (newBtn) newBtn.className = QL_MODE === 'new_task' ? activeCls : idleCls;
+      if (exBtn) exBtn.className = QL_MODE === 'existing' ? activeCls : idleCls;
+      document.getElementById('ql-new-fields').classList.toggle('hidden', QL_MODE !== 'new_task');
+      document.getElementById('ql-existing-fields').classList.toggle('hidden', QL_MODE !== 'existing');
+      updateQuickLogPreview();
+    }
+
+    function setQuickLogMinutes(mins) {
+      document.getElementById('ql-minutes').value = String(mins);
+      updateQuickLogPreview();
+    }
+
+    function updateQuickLogPreview() {
+      const mins = Math.max(0, Number(document.getElementById('ql-minutes')?.value || 0));
+      const hrs = mins / 60;
+      let rate = Number(STATE?.settings?.default_rate_usd || 90);
+      if (QL_MODE === 'existing') {
+        const sel = document.getElementById('ql-project-id');
+        const opt = sel?.options[sel.selectedIndex];
+        if (opt?.dataset?.rate) rate = Number(opt.dataset.rate);
+      }
+      const el = document.getElementById('ql-duration-preview');
+      if (el) el.textContent = `${fmtDuration(hrs)} • ${fmtMoney(hrs * rate)}`;
+    }
+
+    async function submitQuickLog(e) {
+      e.preventDefault();
+      const mins = Number(document.getElementById('ql-minutes').value || 0);
+      if (mins <= 0) {
+        showToast('Enter duration in minutes.', 'error');
+        return;
+      }
+      if (QL_MODE === 'new_task' && !document.getElementById('ql-title').value.trim()) {
+        showToast('Enter a task title.', 'error');
+        return;
+      }
+      const btn = document.getElementById('ql-submit-btn');
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = 'Saving...';
+      try {
+        const rawDt = document.getElementById('ql-logged-at').value;
+        const isoDt = rawDt ? new Date(rawDt).toISOString() : '';
+        const res = await fetch('/api.php?action=quick_log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: QL_MODE,
+            title: document.getElementById('ql-title').value.trim(),
+            entity: document.getElementById('ql-entity').value,
+            status: document.getElementById('ql-status').value,
+            project_id: Number(document.getElementById('ql-project-id').value || 0),
+            minutes: mins,
+            note: document.getElementById('ql-note').value.trim(),
+            logged_at: isoDt,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Quick log failed');
+        closeQuickLogModal();
+        showToast(`Logged ${fmtDuration(data.hours)} on ${data.code}`, 'success');
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Quick log failed', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
       }
     }
   </script>
