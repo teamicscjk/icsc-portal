@@ -2161,6 +2161,7 @@ try {
         $createDate = trim((string)($data['create_date'] ?? '')) ?: date('Y-m-d');
         $dueDate = trim((string)($data['due_date'] ?? '')) ?: date('Y-m-d', strtotime('+30 days'));
         $notes = trim((string)($data['notes'] ?? ''));
+        $lineMode = (($data['line_mode'] ?? 'grouped') === 'itemized') ? 'itemized' : 'grouped';
         $ackWarnings = !empty($data['acknowledge_audit_warnings']);
 
         if (count($timeLogIds) === 0) {
@@ -2272,6 +2273,10 @@ try {
         $fbTeIds = [];
         $totalHours = 0.0;
         $totalAmount = 0.0;
+        $itemizedLines = [];
+        $tzUtc = new DateTimeZone('UTC');
+        $tzLocal = new DateTimeZone('America/New_York');
+
         foreach ($selectedLogs as $sl) {
             $pid = (int)$sl['project_id'];
             if (!isset($grouped[$pid])) {
@@ -2285,13 +2290,38 @@ try {
                 ];
             }
             $h = (float)$sl['hours'];
+            $rate = round((float)$sl['hourly_rate'], 2);
             $grouped[$pid]['hours'] += $h;
             $totalHours += $h;
-            $totalAmount += round($h * (float)$sl['hourly_rate'], 2);
-            $nText = trim((string)($sl['note'] ?? ''));
-            if ($nText !== '' && !in_array($nText, $grouped[$pid]['notes'], true)) {
-                $grouped[$pid]['notes'][] = $nText;
+            $totalAmount += round($h * $rate, 2);
+
+            $dateLabel = '';
+            $rawLogged = trim((string)($sl['logged_at'] ?? ''));
+            if ($rawLogged !== '') {
+                try {
+                    $dt = new DateTimeImmutable(str_replace(' ', 'T', $rawLogged), $tzUtc);
+                    $dateLabel = $dt->setTimezone($tzLocal)->format('M j, Y g:i A');
+                } catch (Throwable $e) {
+                    $dateLabel = $rawLogged;
+                }
             }
+
+            $nText = trim((string)($sl['note'] ?? ''));
+            $datedNote = $dateLabel !== ''
+                ? ($nText !== '' ? "{$dateLabel}: {$nText}" : $dateLabel)
+                : $nText;
+
+            if ($datedNote !== '' && !in_array($datedNote, $grouped[$pid]['notes'], true)) {
+                $grouped[$pid]['notes'][] = $datedNote;
+            }
+
+            $itemizedLines[] = [
+                'name'        => $sl['code'] . ' — ' . $sl['title'],
+                'description' => $datedNote !== '' ? $datedNote : 'Time entry',
+                'qty'         => round($h, 2),
+                'rate'        => $rate,
+            ];
+
             $fbTe = trim((string)($sl['freshbooks_time_entry_id'] ?? ''));
             if ($fbTe !== '') {
                 $fbTeIds[] = $fbTe;
@@ -2299,17 +2329,21 @@ try {
         }
 
         $specLines = [];
-        foreach ($grouped as $g) {
-            $desc = implode(' | ', $g['notes']);
-            if (mb_strlen($desc) > 500) {
-                $desc = mb_substr($desc, 0, 497) . '...';
+        if ($lineMode === 'itemized') {
+            $specLines = $itemizedLines;
+        } else {
+            foreach ($grouped as $g) {
+                $desc = implode(' | ', $g['notes']);
+                if (mb_strlen($desc) > 1000) {
+                    $desc = mb_substr($desc, 0, 997) . '...';
+                }
+                $specLines[] = [
+                    'name'        => $g['code'] . ' — ' . $g['title'],
+                    'description' => $desc,
+                    'qty'         => round($g['hours'], 2),
+                    'rate'        => $g['rate'],
+                ];
             }
-            $specLines[] = [
-                'name'        => $g['code'] . ' — ' . $g['title'],
-                'description' => $desc,
-                'qty'         => round($g['hours'], 2),
-                'rate'        => $g['rate'],
-            ];
         }
 
         $specPayload = [

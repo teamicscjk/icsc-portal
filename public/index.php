@@ -3359,6 +3359,13 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         <div class="text-xs font-bold text-amber-800 dark:text-amber-200">Pre-Generation Audit Warnings Detected</div>
         <div id="gen-inv-audit-flags" class="space-y-1 text-xs text-amber-800 dark:text-amber-200"></div>
       </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Line Item Format</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="gen-inv-mode-grouped" onclick="setInvoiceLineMode('grouped')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition">Combined by Project</button>
+          <button type="button" id="gen-inv-mode-itemized" onclick="setInvoiceLineMode('itemized')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Break Down by Time Entry</button>
+        </div>
+      </div>
       <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
@@ -3472,37 +3479,98 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       setInvoiceNetDays(30);
       document.getElementById('gen-inv-notes').value = '';
 
-      const grouped = new Map();
+      GEN_INV_LINE_MODE = 'grouped';
+      updateLineModeButtons();
+      renderGenerateInvoiceLines();
+      document.getElementById('generate-invoice-modal').classList.remove('hidden');
+    }
+
+    let GEN_INV_LINE_MODE = 'grouped';
+
+    function formatTimeLogDate(raw) {
+      if (!raw) return '';
+      const dt = new Date(String(raw).replace(' ', 'T') + 'Z');
+      if (isNaN(dt)) return String(raw);
+      return dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    }
+
+    function updateLineModeButtons() {
+      const gBtn = document.getElementById('gen-inv-mode-grouped');
+      const iBtn = document.getElementById('gen-inv-mode-itemized');
+      const activeCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 transition';
+      const idleCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      if (gBtn) gBtn.className = GEN_INV_LINE_MODE === 'grouped' ? activeCls : idleCls;
+      if (iBtn) iBtn.className = GEN_INV_LINE_MODE === 'itemized' ? activeCls : idleCls;
+    }
+
+    function setInvoiceLineMode(mode) {
+      GEN_INV_LINE_MODE = mode === 'itemized' ? 'itemized' : 'grouped';
+      updateLineModeButtons();
+      renderGenerateInvoiceLines();
+    }
+
+    function renderGenerateInvoiceLines() {
+      const selectedLogs = (STATE?.unbilled_logs || []).filter(l => SELECTED_UNBILLED_IDS.has(Number(l.id)));
       let totH = 0;
       let totA = 0;
-      selectedLogs.forEach(l => {
-        const pid = Number(l.project_id);
-        if (!grouped.has(pid)) {
-          grouped.set(pid, { code: l.code, title: l.title, rate: Number(l.hourly_rate || 0), hours: 0, amount: 0, notes: [] });
-        }
-        const g = grouped.get(pid);
-        g.hours += Number(l.hours || 0);
-        g.amount += Number(l.amount || 0);
-        totH += Number(l.hours || 0);
-        totA += Number(l.amount || 0);
-        const n = String(l.note || '').trim();
-        if (n && !g.notes.includes(n)) g.notes.push(n);
-      });
+      let rowsHtml = '';
 
-      document.getElementById('gen-inv-lines-tbody').innerHTML = Array.from(grouped.values()).map(g => `
-        <tr>
-          <td class="py-2 px-3">
-            <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(g.code)}</span>${escapeHtml(g.title)}</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(g.notes.join(' | ') || '—')}</div>
-          </td>
-          <td class="py-2 px-3 text-right whitespace-nowrap">${g.hours.toFixed(2).replace(/\.00$/, '')}h</td>
-          <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(g.rate)}</td>
-          <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(g.amount)}</td>
-        </tr>
-      `).join('');
+      if (GEN_INV_LINE_MODE === 'itemized') {
+        const sorted = [...selectedLogs].sort((a, b) => String(a.code).localeCompare(String(b.code)) || String(a.logged_at).localeCompare(String(b.logged_at)));
+        rowsHtml = sorted.map(l => {
+          const h = Number(l.hours || 0);
+          const r = Number(l.hourly_rate || 0);
+          const a = Number(l.amount || 0);
+          totH += h;
+          totA += a;
+          const dtStr = formatTimeLogDate(l.logged_at);
+          const noteStr = String(l.note || '').trim();
+          const desc = dtStr ? (noteStr ? `${dtStr}: ${noteStr}` : dtStr) : (noteStr || '—');
+          return `
+            <tr>
+              <td class="py-2 px-3">
+                <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(l.code)}</span>${escapeHtml(l.title)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(desc)}</div>
+              </td>
+              <td class="py-2 px-3 text-right whitespace-nowrap">${h.toFixed(2).replace(/\.00$/, '')}h</td>
+              <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(r)}</td>
+              <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(a)}</td>
+            </tr>
+          `;
+        }).join('');
+      } else {
+        const grouped = new Map();
+        selectedLogs.forEach(l => {
+          const pid = Number(l.project_id);
+          if (!grouped.has(pid)) {
+            grouped.set(pid, { code: l.code, title: l.title, rate: Number(l.hourly_rate || 0), hours: 0, amount: 0, notes: [] });
+          }
+          const g = grouped.get(pid);
+          g.hours += Number(l.hours || 0);
+          g.amount += Number(l.amount || 0);
+          totH += Number(l.hours || 0);
+          totA += Number(l.amount || 0);
+          const dtStr = formatTimeLogDate(l.logged_at);
+          const n = String(l.note || '').trim();
+          const dated = dtStr ? (n ? `${dtStr}: ${n}` : dtStr) : n;
+          if (dated && !g.notes.includes(dated)) g.notes.push(dated);
+        });
+        rowsHtml = Array.from(grouped.values()).map(g => `
+          <tr>
+            <td class="py-2 px-3">
+              <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(g.code)}</span>${escapeHtml(g.title)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(g.notes.join(' | ') || '—')}</div>
+            </td>
+            <td class="py-2 px-3 text-right whitespace-nowrap">${g.hours.toFixed(2).replace(/\.00$/, '')}h</td>
+            <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(g.rate)}</td>
+            <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(g.amount)}</td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('gen-inv-lines-tbody').innerHTML = rowsHtml;
       document.getElementById('gen-inv-total-hours').textContent = `${totH.toFixed(2).replace(/\.00$/, '')}h`;
       document.getElementById('gen-inv-total-amount').textContent = fmtMoney(totA);
-      document.getElementById('generate-invoice-modal').classList.remove('hidden');
     }
 
     function updateNetButtonsState(activeDays) {
@@ -3548,6 +3616,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             create_date: document.getElementById('gen-inv-create-date').value,
             due_date: document.getElementById('gen-inv-due-date').value,
             notes: document.getElementById('gen-inv-notes').value,
+            line_mode: GEN_INV_LINE_MODE,
             acknowledge_audit_warnings: GEN_INV_ACK_WARNINGS,
           }),
         });
