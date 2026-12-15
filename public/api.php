@@ -2306,10 +2306,15 @@ try {
                 }
             }
 
-            $minsTotal = (int)round($h * 60);
-            $durH = intdiv($minsTotal, 60);
-            $durM = $minsTotal % 60;
-            $durLabel = $minsTotal <= 0 ? '0m' : ($durH > 0 && $durM > 0 ? "{$durH}h {$durM}m" : ($durH > 0 ? "{$durH}h" : "{$durM}m"));
+            $secsTotal = (int)round($h * 3600);
+            $durH = intdiv($secsTotal, 3600);
+            $durM = intdiv($secsTotal % 3600, 60);
+            $durS = $secsTotal % 60;
+            $durParts = [];
+            if ($durH > 0) $durParts[] = "{$durH}h";
+            if ($durM > 0) $durParts[] = "{$durM}m";
+            if ($durS > 0) $durParts[] = "{$durS}s";
+            $durLabel = count($durParts) > 0 ? implode(' ', $durParts) : '0m';
 
             $nText = trim((string)($sl['note'] ?? ''));
             $prefix = $dateLabel !== '' ? "{$dateLabel} ({$durLabel})" : "({$durLabel})";

@@ -1016,13 +1016,16 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     }
 
     function fmtDuration(hours) {
-      const totalMins = Math.round(Number(hours || 0) * 60);
-      if (totalMins <= 0) return '0m';
-      const h = Math.floor(totalMins / 60);
-      const m = totalMins % 60;
-      if (h > 0 && m > 0) return `${h}h ${m}m`;
-      if (h > 0) return `${h}h`;
-      return `${m}m`;
+      const totalSecs = Math.round(Number(hours || 0) * 3600);
+      if (totalSecs <= 0) return '0m';
+      const h = Math.floor(totalSecs / 3600);
+      const m = Math.floor((totalSecs % 3600) / 60);
+      const s = totalSecs % 60;
+      const parts = [];
+      if (h > 0) parts.push(`${h}h`);
+      if (m > 0) parts.push(`${m}m`);
+      if (s > 0) parts.push(`${s}s`);
+      return parts.join(' ') || '0m';
     }
 
     async function revertBillable(id, code) {
