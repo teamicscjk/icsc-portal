@@ -36,6 +36,326 @@ function ensure_client_actions_table(PDO $db): void {
     ");
 }
 
+function ensure_invoice_generations_table(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS invoice_generations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fb_invoice_id TEXT NOT NULL,
+            invoice_number TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'draft',
+            create_date TEXT NOT NULL DEFAULT '',
+            due_date TEXT NOT NULL DEFAULT '',
+            total_hours REAL NOT NULL DEFAULT 0,
+            total_amount REAL NOT NULL DEFAULT 0,
+            time_log_ids_json TEXT NOT NULL DEFAULT '[]',
+            project_codes_json TEXT NOT NULL DEFAULT '[]',
+            audit_warnings_json TEXT NOT NULL DEFAULT '[]',
+            notes TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    ");
+}
+
+function compute_billing_audit(PDO $db, array $projects, array $invoices): array {
+    $allTimeLogs = [];
+    try {
+        $allTimeLogs = $db->query("SELECT id, project_id, hours, note, billed, freshbooks_time_entry_id, logged_at FROM time_logs ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $allTimeLogs = [];
+    }
+
+    $invoicedByCode = [];
+    $draftsByCode = [];
+    $lineSigInvoices = [];
+    $invoicesByFbId = [];
+    foreach ($invoices as $inv) {
+        $fbIdKey = trim((string)($inv['fb_invoice_id'] ?? ''));
+        if ($fbIdKey !== '') {
+            $invoicesByFbId[$fbIdKey] = $inv;
+        }
+        $invStatus = strtolower((string)($inv['status'] ?? 'draft'));
+        if (!empty($inv['written_off'])) {
+            continue;
+        }
+        $invNum = (string)($inv['invoice_number'] ?: $inv['fb_invoice_id']);
+        $lines = json_decode((string)($inv['lines_json'] ?? '[]'), true);
+        if (!is_array($lines)) {
+            continue;
+        }
+        $isDraft = ($invStatus === 'draft');
+        foreach ($lines as $ln) {
+            $name = trim((string)($ln['name'] ?? ''));
+            $desc = trim((string)($ln['description'] ?? ''));
+            $qty = (float)($ln['qty'] ?? 1);
+            $total = (float)($ln['total'] ?? 0);
+            $blob = trim($name . ' ' . $desc);
+
+            if (!$isDraft && $total > 0 && $blob !== '') {
+                $sig = strtolower(preg_replace('/\s+/', ' ', $blob)) . '|' . number_format($qty, 2, '.', '') . '|' . number_format($total, 2, '.', '');
+                $lineSigInvoices[$sig]['label'] = $name !== '' ? $name : mb_substr($desc, 0, 80);
+                $lineSigInvoices[$sig]['total'] = $total;
+                $lineSigInvoices[$sig]['invoices'][$invNum] = true;
+            }
+
+            if (preg_match_all('/\b((?:PRJ|TSK)-\d+)\b/i', $blob, $mCodes)) {
+                $uniqueCodes = array_unique(array_map('strtoupper', $mCodes[1]));
+                foreach ($uniqueCodes as $cKey) {
+                    if ($isDraft) {
+                        if (!isset($draftsByCode[$cKey])) {
+                            $draftsByCode[$cKey] = ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
+                        }
+                        $draftsByCode[$cKey]['qty'] += $qty;
+                        $draftsByCode[$cKey]['amount'] += $total;
+                        $draftsByCode[$cKey]['invoices'][$invNum] = true;
+                    } else {
+                        if (!isset($invoicedByCode[$cKey])) {
+                            $invoicedByCode[$cKey] = ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
+                        }
+                        $invoicedByCode[$cKey]['qty'] += $qty;
+                        $invoicedByCode[$cKey]['amount'] += $total;
+                        $invoicedByCode[$cKey]['invoices'][$invNum] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    $auditFlags = [];
+    foreach ($lineSigInvoices as $sigInfo) {
+        $invListNums = array_keys($sigInfo['invoices'] ?? []);
+        if (count($invListNums) > 1) {
+            $auditFlags[] = [
+                'severity' => 'high',
+                'type'     => 'Duplicate Invoice Line',
+                'code'     => '',
+                'message'  => sprintf(
+                    'Identical line item "%s" ($%s) appears on multiple invoices: %s.',
+                    $sigInfo['label'],
+                    number_format((float)$sigInfo['total'], 2),
+                    implode(', ', array_map(fn($n) => '#' . $n, $invListNums))
+                ),
+            ];
+        }
+    }
+
+    $fbTeCounts = [];
+    $projById = [];
+    $timeLogById = [];
+    foreach ($projects as $p) {
+        $projById[(int)$p['id']] = $p;
+    }
+    foreach ($allTimeLogs as $tl) {
+        $timeLogById[(int)$tl['id']] = $tl;
+        $fbTe = trim((string)($tl['freshbooks_time_entry_id'] ?? ''));
+        if ($fbTe !== '') {
+            $fbTeCounts[$fbTe] = ($fbTeCounts[$fbTe] ?? 0) + 1;
+        }
+    }
+    foreach ($fbTeCounts as $fbTe => $cnt) {
+        if ($cnt > 1) {
+            $auditFlags[] = [
+                'severity' => 'high',
+                'type'     => 'Duplicate Sync ID',
+                'code'     => '',
+                'message'  => "FreshBooks time entry #{$fbTe} appears {$cnt} times in local time_logs.",
+            ];
+        }
+    }
+
+    $dupGroups = [];
+    foreach ($allTimeLogs as $tl) {
+        $pid = (int)$tl['project_id'];
+        $dateKey = substr((string)($tl['logged_at'] ?? ''), 0, 10);
+        $hrsKey = number_format((float)$tl['hours'], 2, '.', '');
+        $dupGroups["{$pid}|{$dateKey}|{$hrsKey}"][] = $tl;
+    }
+    foreach ($dupGroups as $items) {
+        if (count($items) < 2) {
+            continue;
+        }
+        $pid = (int)$items[0]['project_id'];
+        $pCode = $projById[$pid]['code'] ?? "ID {$pid}";
+        $notes = array_map(fn($x) => strtolower(trim(preg_replace('/\s+/', ' ', (string)($x['note'] ?? '')))), $items);
+        $hasSameNote = count(array_unique($notes)) < count($notes);
+        $hasMixedSync = count(array_filter($items, fn($x) => trim((string)($x['freshbooks_time_entry_id'] ?? '')) === '')) > 0
+            && count(array_filter($items, fn($x) => trim((string)($x['freshbooks_time_entry_id'] ?? '')) !== '')) > 0;
+        if ($hasSameNote || $hasMixedSync) {
+            $auditFlags[] = [
+                'severity' => 'medium',
+                'type'     => 'Possible Duplicate Time',
+                'code'     => $pCode,
+                'message'  => sprintf(
+                    '%s has %d entries on %s for %sh%s.',
+                    $pCode,
+                    count($items),
+                    substr((string)$items[0]['logged_at'], 0, 10),
+                    number_format((float)$items[0]['hours'], 2),
+                    $hasSameNote ? ' with matching notes' : ' (mixed synced/unsynced)'
+                ),
+            ];
+        }
+    }
+
+    $reconciliation = [];
+    foreach ($projects as $p) {
+        $cKey = strtoupper((string)$p['code']);
+        $invInfo = $invoicedByCode[$cKey] ?? ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
+        $draftInfo = $draftsByCode[$cKey] ?? ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
+        $invQty = round((float)$invInfo['qty'], 2);
+        $invAmt = round((float)$invInfo['amount'], 2);
+        $invNums = array_keys($invInfo['invoices']);
+        $draftQty = round((float)$draftInfo['qty'], 2);
+        $draftAmt = round((float)$draftInfo['amount'], 2);
+        $draftNums = array_keys($draftInfo['invoices']);
+
+        if ($p['logged_hours'] <= 0 && $invQty <= 0 && $invAmt <= 0 && $draftQty <= 0 && $draftAmt <= 0) {
+            continue;
+        }
+
+        $rowStatus = 'ok';
+        if ($p['status'] === 'billed' && $p['unbilled_hours'] > 0) {
+            $rowStatus = 'warning';
+            $auditFlags[] = [
+                'severity' => 'medium',
+                'type'     => 'Unbilled Time on Billed Project',
+                'code'     => $p['code'],
+                'message'  => "{$p['code']} is marked Billed, but {$p['unbilled_hours']}h is still unbilled in time_logs.",
+            ];
+        } elseif ($invQty > $p['logged_hours'] + 0.01) {
+            $rowStatus = 'warning';
+            $auditFlags[] = [
+                'severity' => 'high',
+                'type'     => 'Invoiced Exceeds Logged',
+                'code'     => $p['code'],
+                'message'  => "{$p['code']} has {$invQty}h invoiced on FreshBooks (" . implode(', ', array_map(fn($n) => '#' . $n, $invNums)) . ") vs {$p['logged_hours']}h logged.",
+            ];
+        } elseif ($invQty > $p['billed_hours'] + 0.01 && $p['unbilled_hours'] > 0) {
+            $rowStatus = 'warning';
+            $auditFlags[] = [
+                'severity' => 'high',
+                'type'     => 'Potential Double-Bill Risk',
+                'code'     => $p['code'],
+                'message'  => "{$p['code']} has {$invQty}h invoiced (" . implode(', ', array_map(fn($n) => '#' . $n, $invNums)) . ") while {$p['unbilled_hours']}h is still marked unbilled in time_logs.",
+            ];
+        } elseif ($p['unbilled_hours'] > 0 && $p['billed_hours'] > 0) {
+            $rowStatus = 'partial';
+        }
+
+        $reconciliation[] = [
+            'code'            => $p['code'],
+            'title'           => $p['title'],
+            'status'          => $p['status'],
+            'logged_hours'    => $p['logged_hours'],
+            'billed_hours'    => $p['billed_hours'],
+            'unbilled_hours'  => $p['unbilled_hours'],
+            'invoiced_qty'    => $invQty,
+            'invoiced_amount' => $invAmt,
+            'invoice_numbers' => $invNums,
+            'draft_qty'       => $draftQty,
+            'draft_amount'    => $draftAmt,
+            'draft_invoices'  => $draftNums,
+            'audit_status'    => $rowStatus,
+        ];
+    }
+
+    $generatedInvoices = [];
+    try {
+        ensure_invoice_generations_table($db);
+        $genRows = $db->query("SELECT * FROM invoice_generations ORDER BY id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($genRows as $gr) {
+            $fbInvId = trim((string)($gr['fb_invoice_id'] ?? ''));
+            $invNum = (string)($gr['invoice_number'] ?: $fbInvId);
+            $tlIds = json_decode((string)($gr['time_log_ids_json'] ?? '[]'), true);
+            if (!is_array($tlIds)) $tlIds = [];
+            $pCodes = json_decode((string)($gr['project_codes_json'] ?? '[]'), true);
+            if (!is_array($pCodes)) $pCodes = [];
+            $warnings = json_decode((string)($gr['audit_warnings_json'] ?? '[]'), true);
+            if (!is_array($warnings)) $warnings = [];
+
+            $issues = [];
+            $liveInv = $invoicesByFbId[$fbInvId] ?? null;
+            $liveStatus = $liveInv ? strtolower((string)($liveInv['status'] ?? $gr['status'])) : strtolower((string)$gr['status']);
+            if (!$liveInv) {
+                $issues[] = 'Missing from synced FreshBooks invoices';
+                $auditFlags[] = [
+                    'severity' => 'high',
+                    'type'     => 'Generated Invoice Missing',
+                    'code'     => implode(', ', $pCodes),
+                    'message'  => "Portal-generated invoice #{$invNum} (FB ID {$fbInvId}) is missing from synced FreshBooks invoices.",
+                ];
+            } else {
+                $liveAmt = (float)($liveInv['amount'] ?? 0);
+                $genAmt = (float)($gr['total_amount'] ?? 0);
+                $liveLines = json_decode((string)($liveInv['lines_json'] ?? '[]'), true);
+                $liveQtySum = 0.0;
+                if (is_array($liveLines) && count($liveLines) > 0) {
+                    foreach ($liveLines as $ll) {
+                        $liveQtySum += (float)($ll['qty'] ?? 0);
+                    }
+                }
+                $amtDiff = abs($liveAmt - $genAmt) > 0.05;
+                $qtyDiff = (is_array($liveLines) && count($liveLines) > 0 && abs($liveQtySum - (float)($gr['total_hours'] ?? 0)) > 0.05);
+                if ($amtDiff || $qtyDiff) {
+                    $issues[] = sprintf('Synced FB invoice ($%s / %sh) differs from generated ($%s / %sh)', number_format($liveAmt, 2), round($liveQtySum, 2), number_format($genAmt, 2), round((float)$gr['total_hours'], 2));
+                    $auditFlags[] = [
+                        'severity' => 'medium',
+                        'type'     => 'Generated Invoice Mismatch',
+                        'code'     => implode(', ', $pCodes),
+                        'message'  => "Portal-generated invoice #{$invNum} differs from synced FreshBooks invoice (FB: $" . number_format($liveAmt, 2) . " vs Generated: $" . number_format($genAmt, 2) . ").",
+                    ];
+                }
+            }
+
+            $stillUnbilledIds = [];
+            foreach ($tlIds as $tlId) {
+                $tlIdInt = (int)$tlId;
+                if (isset($timeLogById[$tlIdInt]) && (int)$timeLogById[$tlIdInt]['billed'] === 0) {
+                    $stillUnbilledIds[] = $tlIdInt;
+                }
+            }
+            if (count($stillUnbilledIds) > 0) {
+                $issues[] = count($stillUnbilledIds) . ' linked time log(s) still marked unbilled';
+                $auditFlags[] = [
+                    'severity' => 'high',
+                    'type'     => 'Generated Time Still Unbilled',
+                    'code'     => implode(', ', $pCodes),
+                    'message'  => "Portal-generated invoice #{$invNum} has " . count($stillUnbilledIds) . " linked time_log(s) still marked unbilled.",
+                ];
+            }
+
+            $generatedInvoices[] = [
+                'id'             => (int)$gr['id'],
+                'fb_invoice_id'  => $fbInvId,
+                'invoice_number' => $invNum,
+                'status'         => $liveStatus,
+                'create_date'    => (string)$gr['create_date'],
+                'due_date'       => (string)$gr['due_date'],
+                'total_hours'    => round((float)$gr['total_hours'], 2),
+                'total_amount'   => round((float)$gr['total_amount'], 2),
+                'time_log_ids'   => array_map('intval', $tlIds),
+                'project_codes'  => $pCodes,
+                'audit_warnings' => $warnings,
+                'notes'          => (string)($gr['notes'] ?? ''),
+                'created_by'     => (string)($gr['created_by'] ?? ''),
+                'created_at'     => (string)($gr['created_at'] ?? ''),
+                'audit_status'   => count($issues) > 0 ? 'warning' : 'ok',
+                'audit_issues'   => $issues,
+            ];
+        }
+    } catch (Throwable $e) {
+        $generatedInvoices = [];
+    }
+
+    return [
+        'checked_at'         => gmdate('Y-m-d H:i:s'),
+        'flag_count'         => count($auditFlags),
+        'flags'              => $auditFlags,
+        'reconciliation'     => $reconciliation,
+        'generated_invoices' => $generatedInvoices,
+    ];
+}
+
 function is_email_notifications_enabled(PDO $db): bool {
     try {
         $stmt = $db->prepare("SELECT value FROM settings WHERE key = 'email_notifications_enabled' LIMIT 1");
@@ -531,194 +851,7 @@ try {
             unset($p);
         }
 
-        $billingAudit = null;
-        if ($user['role'] === 'admin') {
-            $allTimeLogs = [];
-            try {
-                $allTimeLogs = $db->query("SELECT id, project_id, hours, note, billed, freshbooks_time_entry_id, logged_at FROM time_logs ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            } catch (Throwable $e) {
-                $allTimeLogs = [];
-            }
-
-            $invoicedByCode = [];
-            $lineSigInvoices = [];
-            foreach ($invoices as $inv) {
-                $invStatus = strtolower((string)($inv['status'] ?? 'draft'));
-                if ($invStatus === 'draft' || !empty($inv['written_off'])) {
-                    continue;
-                }
-                $invNum = (string)($inv['invoice_number'] ?: $inv['fb_invoice_id']);
-                $lines = json_decode((string)($inv['lines_json'] ?? '[]'), true);
-                if (!is_array($lines)) {
-                    continue;
-                }
-                foreach ($lines as $ln) {
-                    $name = trim((string)($ln['name'] ?? ''));
-                    $desc = trim((string)($ln['description'] ?? ''));
-                    $qty = (float)($ln['qty'] ?? 1);
-                    $total = (float)($ln['total'] ?? 0);
-                    $blob = trim($name . ' ' . $desc);
-
-                    if ($total > 0 && $blob !== '') {
-                        $sig = strtolower(preg_replace('/\s+/', ' ', $blob)) . '|' . number_format($qty, 2, '.', '') . '|' . number_format($total, 2, '.', '');
-                        $lineSigInvoices[$sig]['label'] = $name !== '' ? $name : mb_substr($desc, 0, 80);
-                        $lineSigInvoices[$sig]['total'] = $total;
-                        $lineSigInvoices[$sig]['invoices'][$invNum] = true;
-                    }
-
-                    if (preg_match_all('/\b((?:PRJ|TSK)-\d+)\b/i', $blob, $mCodes)) {
-                        $uniqueCodes = array_unique(array_map('strtoupper', $mCodes[1]));
-                        foreach ($uniqueCodes as $cKey) {
-                            if (!isset($invoicedByCode[$cKey])) {
-                                $invoicedByCode[$cKey] = ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
-                            }
-                            $invoicedByCode[$cKey]['qty'] += $qty;
-                            $invoicedByCode[$cKey]['amount'] += $total;
-                            $invoicedByCode[$cKey]['invoices'][$invNum] = true;
-                        }
-                    }
-                }
-            }
-
-            $auditFlags = [];
-            foreach ($lineSigInvoices as $sigInfo) {
-                $invListNums = array_keys($sigInfo['invoices'] ?? []);
-                if (count($invListNums) > 1) {
-                    $auditFlags[] = [
-                        'severity' => 'high',
-                        'type'     => 'Duplicate Invoice Line',
-                        'code'     => '',
-                        'message'  => sprintf(
-                            'Identical line item "%s" ($%s) appears on multiple invoices: %s.',
-                            $sigInfo['label'],
-                            number_format((float)$sigInfo['total'], 2),
-                            implode(', ', array_map(fn($n) => '#' . $n, $invListNums))
-                        ),
-                    ];
-                }
-            }
-
-            $logsByPid = [];
-            $fbTeCounts = [];
-            $projById = [];
-            foreach ($projects as $p) {
-                $projById[(int)$p['id']] = $p;
-            }
-            foreach ($allTimeLogs as $tl) {
-                $pid = (int)$tl['project_id'];
-                $logsByPid[$pid][] = $tl;
-                $fbTe = trim((string)($tl['freshbooks_time_entry_id'] ?? ''));
-                if ($fbTe !== '') {
-                    $fbTeCounts[$fbTe] = ($fbTeCounts[$fbTe] ?? 0) + 1;
-                }
-            }
-            foreach ($fbTeCounts as $fbTe => $cnt) {
-                if ($cnt > 1) {
-                    $auditFlags[] = [
-                        'severity' => 'high',
-                        'type'     => 'Duplicate Sync ID',
-                        'code'     => '',
-                        'message'  => "FreshBooks time entry #{$fbTe} appears {$cnt} times in local time_logs.",
-                    ];
-                }
-            }
-
-            $dupGroups = [];
-            foreach ($allTimeLogs as $tl) {
-                $pid = (int)$tl['project_id'];
-                $dateKey = substr((string)($tl['logged_at'] ?? ''), 0, 10);
-                $hrsKey = number_format((float)$tl['hours'], 2, '.', '');
-                $dupGroups["{$pid}|{$dateKey}|{$hrsKey}"][] = $tl;
-            }
-            foreach ($dupGroups as $grpKey => $items) {
-                if (count($items) < 2) {
-                    continue;
-                }
-                $pid = (int)$items[0]['project_id'];
-                $pCode = $projById[$pid]['code'] ?? "ID {$pid}";
-                $notes = array_map(fn($x) => strtolower(trim(preg_replace('/\s+/', ' ', (string)($x['note'] ?? '')))), $items);
-                $hasSameNote = count(array_unique($notes)) < count($notes);
-                $hasMixedSync = count(array_filter($items, fn($x) => trim((string)($x['freshbooks_time_entry_id'] ?? '')) === '')) > 0
-                    && count(array_filter($items, fn($x) => trim((string)($x['freshbooks_time_entry_id'] ?? '')) !== '')) > 0;
-                if ($hasSameNote || $hasMixedSync) {
-                    $auditFlags[] = [
-                        'severity' => 'medium',
-                        'type'     => 'Possible Duplicate Time',
-                        'code'     => $pCode,
-                        'message'  => sprintf(
-                            '%s has %d entries on %s for %sh%s.',
-                            $pCode,
-                            count($items),
-                            substr((string)$items[0]['logged_at'], 0, 10),
-                            number_format((float)$items[0]['hours'], 2),
-                            $hasSameNote ? ' with matching notes' : ' (mixed synced/unsynced)'
-                        ),
-                    ];
-                }
-            }
-
-            $reconciliation = [];
-            foreach ($projects as $p) {
-                $cKey = strtoupper((string)$p['code']);
-                $invInfo = $invoicedByCode[$cKey] ?? ['qty' => 0.0, 'amount' => 0.0, 'invoices' => []];
-                $invQty = round((float)$invInfo['qty'], 2);
-                $invAmt = round((float)$invInfo['amount'], 2);
-                $invNums = array_keys($invInfo['invoices']);
-
-                if ($p['logged_hours'] <= 0 && $invQty <= 0 && $invAmt <= 0) {
-                    continue;
-                }
-
-                $rowStatus = 'ok';
-                if ($p['status'] === 'billed' && $p['unbilled_hours'] > 0) {
-                    $rowStatus = 'warning';
-                    $auditFlags[] = [
-                        'severity' => 'medium',
-                        'type'     => 'Unbilled Time on Billed Project',
-                        'code'     => $p['code'],
-                        'message'  => "{$p['code']} is marked Billed, but {$p['unbilled_hours']}h is still unbilled in time_logs.",
-                    ];
-                } elseif ($invQty > $p['logged_hours'] + 0.01) {
-                    $rowStatus = 'warning';
-                    $auditFlags[] = [
-                        'severity' => 'high',
-                        'type'     => 'Invoiced Exceeds Logged',
-                        'code'     => $p['code'],
-                        'message'  => "{$p['code']} has {$invQty}h invoiced on FreshBooks (" . implode(', ', array_map(fn($n) => '#' . $n, $invNums)) . ") vs {$p['logged_hours']}h logged.",
-                    ];
-                } elseif ($invQty > $p['billed_hours'] + 0.01 && $p['unbilled_hours'] > 0) {
-                    $rowStatus = 'warning';
-                    $auditFlags[] = [
-                        'severity' => 'high',
-                        'type'     => 'Potential Double-Bill Risk',
-                        'code'     => $p['code'],
-                        'message'  => "{$p['code']} has {$invQty}h invoiced (" . implode(', ', array_map(fn($n) => '#' . $n, $invNums)) . ") while {$p['unbilled_hours']}h is still marked unbilled in time_logs.",
-                    ];
-                } elseif ($p['unbilled_hours'] > 0 && $p['billed_hours'] > 0) {
-                    $rowStatus = 'partial';
-                }
-
-                $reconciliation[] = [
-                    'code'            => $p['code'],
-                    'title'           => $p['title'],
-                    'status'          => $p['status'],
-                    'logged_hours'    => $p['logged_hours'],
-                    'billed_hours'    => $p['billed_hours'],
-                    'unbilled_hours'  => $p['unbilled_hours'],
-                    'invoiced_qty'    => $invQty,
-                    'invoiced_amount' => $invAmt,
-                    'invoice_numbers' => $invNums,
-                    'audit_status'    => $rowStatus,
-                ];
-            }
-
-            $billingAudit = [
-                'checked_at'     => gmdate('Y-m-d H:i:s'),
-                'flag_count'     => count($auditFlags),
-                'flags'          => $auditFlags,
-                'reconciliation' => $reconciliation,
-            ];
-        }
+        $billingAudit = $user['role'] === 'admin' ? compute_billing_audit($db, $projects, $invoices) : null;
 
         $cashFlow = null;
         if (!$hideBilling) {
@@ -2017,6 +2150,264 @@ try {
         }
 
         echo json_encode(['ok' => true, 'written_off' => $wo]);
+        exit;
+    }
+
+    if ($action === 'generate_invoice' && $method === 'POST') {
+        $adminUser = require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $rawIds = $data['time_log_ids'] ?? [];
+        $timeLogIds = array_values(array_unique(array_filter(array_map('intval', is_array($rawIds) ? $rawIds : []), fn($v) => $v > 0)));
+        $createDate = trim((string)($data['create_date'] ?? '')) ?: date('Y-m-d');
+        $dueDate = trim((string)($data['due_date'] ?? '')) ?: date('Y-m-d', strtotime('+30 days'));
+        $notes = trim((string)($data['notes'] ?? ''));
+        $ackWarnings = !empty($data['acknowledge_audit_warnings']);
+
+        if (count($timeLogIds) === 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Select at least one unbilled time entry.']);
+            exit;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($timeLogIds), '?'));
+        $stmt = $db->prepare("
+            SELECT t.id, t.project_id, t.hours, t.note, t.billed, t.freshbooks_time_entry_id, t.logged_at,
+                   p.code, p.title, p.entity, p.status AS project_status, p.hourly_rate, p.freshbooks_invoice_id
+            FROM time_logs t
+            JOIN projects p ON p.id = t.project_id
+            WHERE t.id IN ({$placeholders})
+            ORDER BY p.code ASC, t.logged_at ASC, t.id ASC
+        ");
+        $stmt->execute($timeLogIds);
+        $selectedLogs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (count($selectedLogs) !== count($timeLogIds)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'One or more selected time entries were not found.']);
+            exit;
+        }
+
+        $selectedCodes = [];
+        foreach ($selectedLogs as $sl) {
+            if ((int)$sl['billed'] !== 0) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => "Time entry #{$sl['id']} ({$sl['code']}) is already marked billed."]);
+                exit;
+            }
+            if (in_array((string)$sl['project_status'], ['billed', 'non_billable'], true)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => "Project {$sl['code']} is {$sl['project_status']} and cannot be invoiced."]);
+                exit;
+            }
+            $selectedCodes[strtoupper((string)$sl['code'])] = true;
+        }
+
+        $projRows = $db->query("SELECT id, code, title, status, hourly_rate FROM projects")->fetchAll(PDO::FETCH_ASSOC);
+        $tlAgg = [];
+        foreach ($db->query("SELECT project_id, hours, billed FROM time_logs")->fetchAll(PDO::FETCH_ASSOC) as $tlr) {
+            $pid = (int)$tlr['project_id'];
+            if (!isset($tlAgg[$pid])) $tlAgg[$pid] = ['logged' => 0.0, 'billed' => 0.0, 'unbilled' => 0.0];
+            $h = (float)$tlr['hours'];
+            $tlAgg[$pid]['logged'] += $h;
+            if ((int)$tlr['billed'] === 1) $tlAgg[$pid]['billed'] += $h;
+            else $tlAgg[$pid]['unbilled'] += $h;
+        }
+        foreach ($projRows as &$pr) {
+            $pid = (int)$pr['id'];
+            $pr['logged_hours'] = round($tlAgg[$pid]['logged'] ?? 0.0, 2);
+            $pr['billed_hours'] = round($tlAgg[$pid]['billed'] ?? 0.0, 2);
+            $pr['unbilled_hours'] = round($tlAgg[$pid]['unbilled'] ?? 0.0, 2);
+        }
+        unset($pr);
+        $invRows = [];
+        try {
+            $invRows = $db->query("SELECT id, fb_invoice_id, invoice_number, status, create_date, due_date, amount, outstanding, lines_json, COALESCE(written_off, 0) AS written_off FROM invoices")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $invRows = [];
+        }
+
+        $auditResult = compute_billing_audit($db, $projRows, $invRows);
+        $preFlags = [];
+        foreach ($auditResult['flags'] ?? [] as $fl) {
+            $flCode = strtoupper(trim((string)($fl['code'] ?? '')));
+            if ($flCode !== '' && isset($selectedCodes[$flCode])) {
+                $preFlags[] = $fl;
+            }
+        }
+        foreach ($auditResult['reconciliation'] ?? [] as $rec) {
+            $rc = strtoupper((string)($rec['code'] ?? ''));
+            if (isset($selectedCodes[$rc]) && ((float)($rec['draft_qty'] ?? 0) > 0 || (float)($rec['invoiced_qty'] ?? 0) > 0)) {
+                $invList = array_merge($rec['draft_invoices'] ?? [], $rec['invoice_numbers'] ?? []);
+                $preFlags[] = [
+                    'severity' => 'medium',
+                    'type'     => 'Existing FreshBooks Invoice',
+                    'code'     => $rec['code'],
+                    'message'  => "{$rec['code']} already has hours on FreshBooks invoice(s): " . implode(', ', array_map(fn($n) => '#' . $n, $invList)) . '.',
+                ];
+            }
+        }
+        ensure_invoice_generations_table($db);
+        $priorGens = $db->query("SELECT invoice_number, fb_invoice_id, time_log_ids_json FROM invoice_generations")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($priorGens as $pg) {
+            $pgIds = json_decode((string)($pg['time_log_ids_json'] ?? '[]'), true);
+            if (!is_array($pgIds)) continue;
+            $overlap = array_intersect($timeLogIds, array_map('intval', $pgIds));
+            if (count($overlap) > 0) {
+                $invLbl = $pg['invoice_number'] ?: $pg['fb_invoice_id'];
+                $preFlags[] = [
+                    'severity' => 'high',
+                    'type'     => 'Already Generated',
+                    'code'     => '',
+                    'message'  => 'Time entry ID(s) ' . implode(', ', $overlap) . " were already included in portal-generated invoice #{$invLbl}.",
+                ];
+            }
+        }
+
+        if (count($preFlags) > 0 && !$ackWarnings) {
+            echo json_encode(['ok' => false, 'audit_warning' => true, 'flags' => $preFlags]);
+            exit;
+        }
+
+        $grouped = [];
+        $fbTeIds = [];
+        $totalHours = 0.0;
+        $totalAmount = 0.0;
+        foreach ($selectedLogs as $sl) {
+            $pid = (int)$sl['project_id'];
+            if (!isset($grouped[$pid])) {
+                $grouped[$pid] = [
+                    'project_id' => $pid,
+                    'code'       => (string)$sl['code'],
+                    'title'      => (string)$sl['title'],
+                    'rate'       => round((float)$sl['hourly_rate'], 2),
+                    'hours'      => 0.0,
+                    'notes'      => [],
+                ];
+            }
+            $h = (float)$sl['hours'];
+            $grouped[$pid]['hours'] += $h;
+            $totalHours += $h;
+            $totalAmount += round($h * (float)$sl['hourly_rate'], 2);
+            $nText = trim((string)($sl['note'] ?? ''));
+            if ($nText !== '' && !in_array($nText, $grouped[$pid]['notes'], true)) {
+                $grouped[$pid]['notes'][] = $nText;
+            }
+            $fbTe = trim((string)($sl['freshbooks_time_entry_id'] ?? ''));
+            if ($fbTe !== '') {
+                $fbTeIds[] = $fbTe;
+            }
+        }
+
+        $specLines = [];
+        foreach ($grouped as $g) {
+            $desc = implode(' | ', $g['notes']);
+            if (mb_strlen($desc) > 500) {
+                $desc = mb_substr($desc, 0, 497) . '...';
+            }
+            $specLines[] = [
+                'name'        => $g['code'] . ' — ' . $g['title'],
+                'description' => $desc,
+                'qty'         => round($g['hours'], 2),
+                'rate'        => $g['rate'],
+            ];
+        }
+
+        $specPayload = [
+            'create_date'       => $createDate,
+            'due_date'          => $dueDate,
+            'notes'             => $notes,
+            'lines'             => $specLines,
+            'fb_time_entry_ids' => array_values(array_unique($fbTeIds)),
+        ];
+
+        $specFile = sys_get_temp_dir() . '/fb_inv_' . uniqid('', true) . '.json';
+        file_put_contents($specFile, json_encode($specPayload));
+        $scriptPath = dirname(__DIR__) . '/scripts/freshbooks_sync.py';
+        $cmd = '/usr/bin/python3.12 ' . escapeshellarg($scriptPath) . ' --create-invoice ' . escapeshellarg($specFile) . ' 2>&1';
+        $outLines = [];
+        $exitCode = 0;
+        try {
+            exec($cmd, $outLines, $exitCode);
+        } finally {
+            if (file_exists($specFile)) @unlink($specFile);
+        }
+
+        $pyRes = null;
+        for ($i = count($outLines) - 1; $i >= 0; $i--) {
+            $lineTrim = trim($outLines[$i]);
+            if (str_starts_with($lineTrim, '{')) {
+                $decoded = json_decode($lineTrim, true);
+                if (is_array($decoded)) {
+                    $pyRes = $decoded;
+                    break;
+                }
+            }
+        }
+
+        if ($exitCode !== 0 || !$pyRes || empty($pyRes['ok'])) {
+            $errMsg = $pyRes['error'] ?? (implode("\n", $outLines) ?: 'FreshBooks invoice creation failed.');
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => $errMsg]);
+            exit;
+        }
+
+        $fbInvoiceId = (string)$pyRes['fb_invoice_id'];
+        $invoiceNumber = (string)($pyRes['invoice_number'] ?: $fbInvoiceId);
+        $invStatus = (string)($pyRes['status'] ?: 'draft');
+        $invAmount = round((float)($pyRes['amount'] ?? $totalAmount), 2);
+
+        $db->beginTransaction();
+        try {
+            $updTl = $db->prepare("UPDATE time_logs SET billed = 1 WHERE id IN ({$placeholders})");
+            $updTl->execute($timeLogIds);
+
+            $updProj = $db->prepare("UPDATE projects SET freshbooks_invoice_id = COALESCE(NULLIF(freshbooks_invoice_id, ''), ?), updated_at = datetime('now') WHERE id = ?");
+            $insLog = $db->prepare("INSERT INTO project_logs (project_id, user_name, summary, note) VALUES (?, ?, ?, ?)");
+            foreach ($grouped as $pid => $g) {
+                $updProj->execute([$fbInvoiceId, $pid]);
+                $hrsFmt = rtrim(rtrim(number_format($g['hours'], 2, '.', ''), '0'), '.');
+                $insLog->execute([
+                    $pid,
+                    $adminUser['name'] ?? $adminUser['email'] ?? 'Admin',
+                    "Generated FreshBooks {$invStatus} invoice #{$invoiceNumber}",
+                    "{$hrsFmt}h billed on invoice #{$invoiceNumber}",
+                ]);
+            }
+
+            $insGen = $db->prepare("
+                INSERT INTO invoice_generations (fb_invoice_id, invoice_number, status, create_date, due_date, total_hours, total_amount, time_log_ids_json, project_codes_json, audit_warnings_json, notes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $insGen->execute([
+                $fbInvoiceId,
+                $invoiceNumber,
+                $invStatus,
+                $createDate,
+                $dueDate,
+                round($totalHours, 2),
+                $invAmount,
+                json_encode($timeLogIds),
+                json_encode(array_keys($selectedCodes)),
+                json_encode($preFlags),
+                $notes,
+                $adminUser['email'] ?? $adminUser['name'] ?? 'admin',
+            ]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+
+        echo json_encode([
+            'ok'             => true,
+            'fb_invoice_id'  => $fbInvoiceId,
+            'invoice_number' => $invoiceNumber,
+            'status'         => $invStatus,
+            'amount'         => $invAmount,
+            'total_hours'    => round($totalHours, 2),
+            'billed_count'   => count($timeLogIds),
+        ]);
         exit;
     }
 

@@ -407,11 +407,22 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Unbilled Work &amp; Time Notes <a href="#unbilled" onclick="jumpToSection('unbilled', event)" class="text-[11px] font-mono font-normal text-slate-400 hover:text-indigo-500 ml-1" title="Anchor link to Unbilled Work">#unbilled</a></h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Logged time entries not yet billed in FreshBooks</p>
           </div>
-          <div id="unbilled-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div id="unbilled-summary" class="text-xs font-semibold text-slate-700 dark:text-slate-300"></div>
+            <?php if ($user['role'] === 'admin'): ?>
+            <div id="unbilled-selection-bar" class="hidden flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 rounded-lg px-3 py-1.5">
+              <span id="unbilled-selected-summary" class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">0 selected</span>
+              <button type="button" onclick="openGenerateInvoiceModal()" class="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">Generate Invoice</button>
+            </div>
+            <?php endif; ?>
+          </div>
         </div>
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50 dark:bg-slate-950/50">
+              <?php if ($user['role'] === 'admin'): ?>
+              <th class="py-3 px-3 w-8"><input type="checkbox" id="unbilled-select-all" onchange="toggleUnbilledSelectAll(this.checked)" class="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500" title="Select all visible unbilled entries"></th>
+              <?php endif; ?>
               <th class="py-3 px-4">Date</th>
               <th class="py-3 px-3">Project / Task</th>
               <th class="py-3 px-3">Entity</th>
@@ -421,7 +432,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             </tr>
           </thead>
           <tbody id="unbilled-tbody" class="divide-y divide-slate-200 dark:divide-slate-800/70 text-sm">
-            <tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">Loading unbilled work...</td></tr>
+            <tr><td colspan="<?= $user['role'] === 'admin' ? '7' : '6' ?>" class="py-6 text-center text-xs text-slate-400">Loading unbilled work...</td></tr>
           </tbody>
         </table>
       </div>
@@ -798,12 +809,36 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 <th class="py-2 px-2 text-right">Portal Billed</th>
                 <th class="py-2 px-2 text-right">Portal Unbilled</th>
                 <th class="py-2 px-2 text-right">FB Invoiced</th>
+                <th class="py-2 px-2 text-right">FB Drafts</th>
                 <th class="py-2 px-2">Invoices</th>
                 <th class="py-2 px-2 text-right">Audit</th>
               </tr>
             </thead>
             <tbody id="audit-reconciliation-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
           </table>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Portal-Generated Invoices Audit Trail</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Invoices created from Unbilled Work &amp; reconciled against synced FreshBooks invoices and time_logs.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase">
+                  <th class="py-2 px-2">Invoice #</th>
+                  <th class="py-2 px-2">Date / Due</th>
+                  <th class="py-2 px-2">Projects</th>
+                  <th class="py-2 px-2 text-right">Hours / Amount</th>
+                  <th class="py-2 px-2">Status</th>
+                  <th class="py-2 px-2">Created By</th>
+                  <th class="py-2 px-2 text-right">Audit</th>
+                </tr>
+              </thead>
+              <tbody id="audit-generated-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -1254,16 +1289,27 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         const totAmt = unbilledLogs.reduce((acc, l) => acc + Number(l.amount || 0), 0);
         unbilledSumEl.textContent = `${unbilledLogs.length} entr${unbilledLogs.length === 1 ? 'y' : 'ies'} • ${totHrs.toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(totAmt)}`;
       }
+      const validUnbilledIds = new Set(allUnbilledLogs.map(l => Number(l.id)));
+      for (const id of Array.from(SELECTED_UNBILLED_IDS)) {
+        if (!validUnbilledIds.has(id)) SELECTED_UNBILLED_IDS.delete(id);
+      }
       const unbilledTbody = document.getElementById('unbilled-tbody');
       if (unbilledTbody) {
+        const colCount = ROLE === 'admin' ? 7 : 6;
         unbilledTbody.innerHTML = unbilledLogs.length ? unbilledLogs.map(l => {
           let loggedDate = escapeHtml(l.logged_at || '—');
           if (l.logged_at) {
             const dt = new Date(String(l.logged_at).replace(' ', 'T') + 'Z');
             if (!isNaN(dt)) loggedDate = dt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
           }
+          const lId = Number(l.id);
+          const checked = SELECTED_UNBILLED_IDS.has(lId) ? 'checked' : '';
+          const cbCell = ROLE === 'admin'
+            ? `<td class="py-3 px-3"><input type="checkbox" ${checked} onchange="toggleUnbilledRow(${lId}, this.checked)" class="unbilled-row-cb rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500"></td>`
+            : '';
           return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              ${cbCell}
               <td class="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${loggedDate}</td>
               <td class="py-3 px-3">
                 <div class="font-medium text-slate-900 dark:text-white"><span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">${escapeHtml(l.code)}</span>${escapeHtml(l.title)}</div>
@@ -1274,8 +1320,9 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <td class="py-3 px-4 text-xs text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(l.amount || 0)}</td>
             </tr>
           `;
-        }).join('') : `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching unbilled work notes.' : 'No unbilled work logged yet.'}</td></tr>`;
+        }).join('') : `<tr><td colspan="${colCount}" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching unbilled work notes.' : 'No unbilled work logged yet.'}</td></tr>`;
       }
+      if (ROLE === 'admin') updateUnbilledSelectionUI();
 
       const clientActions = STATE.client_actions || [];
       const openClientActions = clientActions.filter(ca => ca.status !== 'resolved');
@@ -1874,8 +1921,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           : (r.audit_status === 'partial'
               ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">Partial</span>'
               : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">OK</span>');
-        const invLinks = (r.invoice_numbers || []).length
-          ? r.invoice_numbers.map(n => `<span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 mr-1">#${escapeHtml(n)}</span>`).join('')
+        const invLinks = [...(r.invoice_numbers || []).map(n => `<span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 mr-1">#${escapeHtml(n)}</span>`), ...(r.draft_invoices || []).map(n => `<span class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mr-1">#${escapeHtml(n)} (draft)</span>`)];
+        const invHtml = invLinks.length ? invLinks.join('') : '<span class="text-slate-400">—</span>';
+        const draftCell = Number(r.draft_qty || 0) > 0 || Number(r.draft_amount || 0) > 0
+          ? `${Number(r.draft_qty || 0).toFixed(2).replace(/\.00$/, '')}h (${fmtMoney(r.draft_amount || 0)})`
           : '<span class="text-slate-400">—</span>';
         return `
           <tr>
@@ -1888,11 +1937,36 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-2 px-2 text-right text-emerald-600 dark:text-emerald-400">${Number(r.billed_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
             <td class="py-2 px-2 text-right text-amber-600 dark:text-amber-400">${Number(r.unbilled_hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
             <td class="py-2 px-2 text-right font-medium text-slate-900 dark:text-white">${Number(r.invoiced_qty || 0).toFixed(2).replace(/\.00$/, '')}h (${fmtMoney(r.invoiced_amount || 0)})</td>
-            <td class="py-2 px-2">${invLinks}</td>
+            <td class="py-2 px-2 text-right text-slate-600 dark:text-slate-400">${draftCell}</td>
+            <td class="py-2 px-2">${invHtml}</td>
             <td class="py-2 px-2 text-right">${stBadge}</td>
           </tr>
         `;
-      }).join('') : '<tr><td colspan="8" class="py-4 text-center text-xs text-slate-400">No billable time or invoiced projects to reconcile yet.</td></tr>';
+      }).join('') : '<tr><td colspan="9" class="py-4 text-center text-xs text-slate-400">No billable time or invoiced projects to reconcile yet.</td></tr>';
+
+      const genTbody = document.getElementById('audit-generated-tbody');
+      if (genTbody) {
+        const gens = audit.generated_invoices || [];
+        genTbody.innerHTML = gens.length ? gens.map(g => {
+          const gBadge = g.audit_status === 'warning'
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800" title="${escapeHtml((g.audit_issues || []).join('; '))}">Check</span>`
+            : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">OK</span>';
+          const codesHtml = (g.project_codes || []).map(c => `<span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(c)}</span>`).join('') || '—';
+          const warnNote = (g.audit_warnings || []).length > 0 ? `<div class="text-[10px] text-amber-600 dark:text-amber-400">${g.audit_warnings.length} acknowledged warning(s)</div>` : '';
+          const issueNote = (g.audit_issues || []).length > 0 ? `<div class="text-[10px] text-rose-600 dark:text-rose-400">${escapeHtml(g.audit_issues.join('; '))}</div>` : '';
+          return `
+            <tr>
+              <td class="py-2 px-2 font-mono font-semibold text-indigo-600 dark:text-indigo-400">#${escapeHtml(g.invoice_number || g.fb_invoice_id)}${warnNote}</td>
+              <td class="py-2 px-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(g.create_date || '—')} <span class="text-[10px]">(due ${escapeHtml(g.due_date || '—')})</span></td>
+              <td class="py-2 px-2">${codesHtml}</td>
+              <td class="py-2 px-2 text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${Number(g.total_hours || 0).toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(g.total_amount || 0)}</td>
+              <td class="py-2 px-2 uppercase text-[10px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(g.status || 'draft')}</td>
+              <td class="py-2 px-2 text-slate-500 dark:text-slate-400">${escapeHtml(g.created_by || '—')}</td>
+              <td class="py-2 px-2 text-right">${gBadge}${issueNote}</td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="7" class="py-4 text-center text-xs text-slate-400">No portal-generated invoices yet.</td></tr>';
+      }
     }
 
     function formatUa(ua) {
@@ -2810,6 +2884,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeEditModal();
         closeScoreModal();
         closeInvoiceModal();
+        closeGenerateInvoiceModal();
         closeResolveClientActionModal();
         closeEditClientActionModal();
         closePasskeysModal();
@@ -3268,6 +3343,210 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
     if (window.location.hash) {
       const h = window.location.hash.replace(/^#/, '');
       if (h) setTimeout(() => jumpToSection(h), 150);
+    }
+  </script>
+  <!-- GENERATE INVOICE MODAL -->
+  <div id="generate-invoice-modal" onclick="if(event.target===this) closeGenerateInvoiceModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitGenerateInvoice(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">Generate FreshBooks Draft Invoice</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Grouped by project/task from selected unbilled time entries</p>
+        </div>
+        <button type="button" onclick="closeGenerateInvoiceModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold">&times;</button>
+      </div>
+      <div id="gen-inv-audit-warning" class="hidden rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 p-3 space-y-2">
+        <div class="text-xs font-bold text-amber-800 dark:text-amber-200">Pre-Generation Audit Warnings Detected</div>
+        <div id="gen-inv-audit-flags" class="space-y-1 text-xs text-amber-800 dark:text-amber-200"></div>
+      </div>
+      <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-slate-500 uppercase">
+              <th class="py-2 px-3">Line Item / Notes</th>
+              <th class="py-2 px-3 text-right">Hours</th>
+              <th class="py-2 px-3 text-right">Rate</th>
+              <th class="py-2 px-3 text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="gen-inv-lines-tbody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+          <tfoot>
+            <tr class="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 font-semibold">
+              <td class="py-2 px-3">Total</td>
+              <td id="gen-inv-total-hours" class="py-2 px-3 text-right">0h</td>
+              <td class="py-2 px-3"></td>
+              <td id="gen-inv-total-amount" class="py-2 px-3 text-right">$0.00</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Invoice Date</label>
+          <input type="date" id="gen-inv-create-date" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Due Date</label>
+          <input type="date" id="gen-inv-due-date" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Invoice Notes (optional)</label>
+        <textarea id="gen-inv-notes" rows="2" placeholder="Payment terms or summary notes..." class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"></textarea>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" onclick="closeGenerateInvoiceModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+        <button type="submit" id="gen-inv-submit-btn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">Create Draft Invoice</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const SELECTED_UNBILLED_IDS = new Set();
+    let GEN_INV_ACK_WARNINGS = false;
+
+    function toggleUnbilledSelectAll(checked) {
+      const cbs = document.querySelectorAll('.unbilled-row-cb');
+      const logs = STATE?.unbilled_logs || [];
+      const searchQ = (document.getElementById('global-search')?.value || '').trim().toLowerCase();
+      const visible = searchQ
+        ? logs.filter(l => `${l.code} ${l.title} ${l.entity} ${l.note}`.toLowerCase().includes(searchQ))
+        : logs;
+      visible.forEach(l => {
+        if (checked) SELECTED_UNBILLED_IDS.add(Number(l.id));
+        else SELECTED_UNBILLED_IDS.delete(Number(l.id));
+      });
+      cbs.forEach(cb => { cb.checked = checked; });
+      updateUnbilledSelectionUI();
+    }
+
+    function toggleUnbilledRow(id, checked) {
+      if (checked) SELECTED_UNBILLED_IDS.add(Number(id));
+      else SELECTED_UNBILLED_IDS.delete(Number(id));
+      updateUnbilledSelectionUI();
+    }
+
+    function updateUnbilledSelectionUI() {
+      const bar = document.getElementById('unbilled-selection-bar');
+      const summary = document.getElementById('unbilled-selected-summary');
+      const selectAllCb = document.getElementById('unbilled-select-all');
+      if (!bar || !summary) return;
+      const selectedLogs = (STATE?.unbilled_logs || []).filter(l => SELECTED_UNBILLED_IDS.has(Number(l.id)));
+      if (selectedLogs.length === 0) {
+        bar.classList.add('hidden');
+        if (selectAllCb) selectAllCb.checked = false;
+        return;
+      }
+      const hrs = selectedLogs.reduce((a, l) => a + Number(l.hours || 0), 0);
+      const amt = selectedLogs.reduce((a, l) => a + Number(l.amount || 0), 0);
+      summary.textContent = `${selectedLogs.length} selected • ${hrs.toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(amt)}`;
+      bar.classList.remove('hidden');
+      if (selectAllCb) {
+        const visibleCbs = document.querySelectorAll('.unbilled-row-cb');
+        selectAllCb.checked = visibleCbs.length > 0 && Array.from(visibleCbs).every(cb => cb.checked);
+      }
+    }
+
+    function openGenerateInvoiceModal() {
+      const selectedLogs = (STATE?.unbilled_logs || []).filter(l => SELECTED_UNBILLED_IDS.has(Number(l.id)));
+      if (selectedLogs.length === 0) {
+        showToast('Select at least one unbilled time entry first.', 'error');
+        return;
+      }
+      GEN_INV_ACK_WARNINGS = false;
+      document.getElementById('gen-inv-audit-warning').classList.add('hidden');
+      document.getElementById('gen-inv-audit-flags').innerHTML = '';
+      const btn = document.getElementById('gen-inv-submit-btn');
+      btn.textContent = 'Create Draft Invoice';
+      btn.className = 'px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition';
+
+      const today = new Date();
+      const due = new Date(today.getTime() + 30 * 86400000);
+      document.getElementById('gen-inv-create-date').value = today.toISOString().slice(0, 10);
+      document.getElementById('gen-inv-due-date').value = due.toISOString().slice(0, 10);
+      document.getElementById('gen-inv-notes').value = '';
+
+      const grouped = new Map();
+      let totH = 0;
+      let totA = 0;
+      selectedLogs.forEach(l => {
+        const pid = Number(l.project_id);
+        if (!grouped.has(pid)) {
+          grouped.set(pid, { code: l.code, title: l.title, rate: Number(l.hourly_rate || 0), hours: 0, amount: 0, notes: [] });
+        }
+        const g = grouped.get(pid);
+        g.hours += Number(l.hours || 0);
+        g.amount += Number(l.amount || 0);
+        totH += Number(l.hours || 0);
+        totA += Number(l.amount || 0);
+        const n = String(l.note || '').trim();
+        if (n && !g.notes.includes(n)) g.notes.push(n);
+      });
+
+      document.getElementById('gen-inv-lines-tbody').innerHTML = Array.from(grouped.values()).map(g => `
+        <tr>
+          <td class="py-2 px-3">
+            <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(g.code)}</span>${escapeHtml(g.title)}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(g.notes.join(' | ') || '—')}</div>
+          </td>
+          <td class="py-2 px-3 text-right whitespace-nowrap">${g.hours.toFixed(2).replace(/\.00$/, '')}h</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(g.rate)}</td>
+          <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(g.amount)}</td>
+        </tr>
+      `).join('');
+      document.getElementById('gen-inv-total-hours').textContent = `${totH.toFixed(2).replace(/\.00$/, '')}h`;
+      document.getElementById('gen-inv-total-amount').textContent = fmtMoney(totA);
+      document.getElementById('generate-invoice-modal').classList.remove('hidden');
+    }
+
+    function closeGenerateInvoiceModal() {
+      document.getElementById('generate-invoice-modal')?.classList.add('hidden');
+    }
+
+    async function submitGenerateInvoice(e) {
+      e.preventDefault();
+      const ids = Array.from(SELECTED_UNBILLED_IDS);
+      if (ids.length === 0) return;
+      const btn = document.getElementById('gen-inv-submit-btn');
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = 'Generating...';
+      try {
+        const res = await fetch('/api.php?action=generate_invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            time_log_ids: ids,
+            create_date: document.getElementById('gen-inv-create-date').value,
+            due_date: document.getElementById('gen-inv-due-date').value,
+            notes: document.getElementById('gen-inv-notes').value,
+            acknowledge_audit_warnings: GEN_INV_ACK_WARNINGS,
+          }),
+        });
+        const data = await res.json();
+        if (data.audit_warning && Array.isArray(data.flags)) {
+          GEN_INV_ACK_WARNINGS = true;
+          document.getElementById('gen-inv-audit-warning').classList.remove('hidden');
+          document.getElementById('gen-inv-audit-flags').innerHTML = data.flags.map(f =>
+            `<div><span class="font-bold uppercase text-[10px] mr-1">[${escapeHtml(f.type)}]</span>${escapeHtml(f.message)}</div>`
+          ).join('');
+          btn.textContent = 'Acknowledge & Generate Anyway';
+          btn.className = 'px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition';
+          return;
+        }
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Failed to generate invoice');
+        }
+        SELECTED_UNBILLED_IDS.clear();
+        closeGenerateInvoiceModal();
+        showToast(`Created FreshBooks draft invoice #${data.invoice_number} (${fmtMoney(data.amount)})`, 'success');
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Failed to generate invoice', 'error');
+        btn.textContent = origTxt;
+      } finally {
+        btn.disabled = false;
+      }
     }
   </script>
 </body>

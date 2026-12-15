@@ -133,3 +133,21 @@ CREATE TABLE IF NOT EXISTS project_logs (
     note TEXT DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS invoice_generations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fb_invoice_id TEXT NOT NULL,
+    invoice_number TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft',
+    create_date TEXT NOT NULL DEFAULT '',
+    due_date TEXT NOT NULL DEFAULT '',
+    total_hours REAL NOT NULL DEFAULT 0,
+    total_amount REAL NOT NULL DEFAULT 0,
+    time_log_ids_json TEXT NOT NULL DEFAULT '[]',
+    project_codes_json TEXT NOT NULL DEFAULT '[]',
+    audit_warnings_json TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+);

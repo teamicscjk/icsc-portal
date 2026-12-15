@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import stat
+import sys
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
@@ -549,7 +550,113 @@ def sync_projects_and_time(
         print(f"[{datetime.now().isoformat()}] Auto-marked {auto_billed} project(s)/task(s) as billed from FreshBooks.")
 
 
+def create_invoice_from_spec(spec_path: str) -> None:
+    with file_lock(SYNC_LOCK_PATH):
+        try:
+            env = load_env(ENV_PATH)
+            token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
+            account_id = env.get("FRESHBOOKS_ACCOUNT_ID", "")
+            business_id = env.get("FRESHBOOKS_BUSINESS_ID", "")
+            default_client_id = env.get("FRESHBOOKS_CLIENT_ID_ICSC", "")
+
+            if not token or token.startswith("your_") or not account_id:
+                raise RuntimeError("FreshBooks credentials are not configured.")
+
+            spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+            client_id = str(spec.get("customerid") or default_client_id or "").strip()
+            if not client_id:
+                raise RuntimeError("FreshBooks customerid is required.")
+
+            fb_lines = []
+            for ln in spec.get("lines") or []:
+                qty = round(float(ln.get("qty") or 0), 2)
+                rate = round(float(ln.get("rate") or 0), 2)
+                fb_lines.append({
+                    "name": sanitize_fb_text(str(ln.get("name") or "")),
+                    "description": sanitize_fb_text(str(ln.get("description") or "")),
+                    "qty": qty,
+                    "unit_cost": {
+                        "amount": f"{rate:.2f}",
+                        "code": "USD",
+                    },
+                })
+
+            if not fb_lines:
+                raise RuntimeError("At least one invoice line item is required.")
+
+            inv_payload = {
+                "invoice": {
+                    "customerid": int(client_id),
+                    "create_date": str(spec.get("create_date") or ""),
+                    "due_date": str(spec.get("due_date") or ""),
+                    "notes": sanitize_fb_text(str(spec.get("notes") or "")),
+                    "lines": fb_lines,
+                }
+            }
+
+            inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices"
+            res = fb_request(inv_url, env, method="POST", payload=inv_payload)
+            inv = res.get("response", {}).get("result", {}).get("invoice") or res.get("invoice") or {}
+            fb_invoice_id = str(inv.get("id") or "")
+            if not fb_invoice_id:
+                raise RuntimeError("FreshBooks did not return an invoice ID.")
+
+            invoice_number = str(inv.get("invoice_number") or fb_invoice_id)
+            status = str(inv.get("v3_status") or inv.get("status") or "draft").lower()
+            amt_obj = inv.get("amount") or {}
+            amount = float(amt_obj.get("amount") or 0) if isinstance(amt_obj, dict) else float(amt_obj or 0)
+
+            billed_te_ids = []
+            fb_te_ids = [str(x).strip() for x in (spec.get("fb_time_entry_ids") or []) if str(x).strip()]
+            if business_id and fb_te_ids:
+                te_base = f"https://api.freshbooks.com/timetracking/business/{business_id}/time_entries"
+                for te_id in fb_te_ids:
+                    try:
+                        te_res = fb_request(f"{te_base}/{te_id}", env)
+                        te_obj = te_res.get("time_entry") or te_res.get("response", {}).get("result", {}).get("time_entry") or {}
+                        update_te = {
+                            "is_logged": bool(te_obj.get("is_logged", True)),
+                            "duration": int(te_obj.get("duration") or 0),
+                            "started_at": str(te_obj.get("started_at") or ""),
+                            "client_id": int(te_obj.get("client_id") or client_id),
+                            "billable": bool(te_obj.get("billable", True)),
+                            "billed": True,
+                        }
+                        if te_obj.get("project_id"):
+                            update_te["project_id"] = int(te_obj["project_id"])
+                        if te_obj.get("note") is not None:
+                            update_te["note"] = str(te_obj.get("note") or "")
+                        fb_request(f"{te_base}/{te_id}", env, method="PUT", payload={"time_entry": update_te})
+                        billed_te_ids.append(te_id)
+                    except Exception as exc:
+                        print(f"[{datetime.now().isoformat()}] Warning: failed marking FB time entry {te_id} billed: {exc}")
+
+            db_path = Path(env.get("DB_PATH") or DB_PATH)
+            conn = sqlite3.connect(db_path, timeout=30)
+            conn.row_factory = sqlite3.Row
+            cur = conn.cursor()
+            sync_invoices(cur, env, account_id, client_id)
+            conn.commit()
+            conn.close()
+
+            print(json.dumps({
+                "ok": True,
+                "fb_invoice_id": fb_invoice_id,
+                "invoice_number": invoice_number,
+                "status": status,
+                "amount": amount,
+                "billed_te_ids": billed_te_ids,
+            }))
+        except Exception as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            sys.exit(1)
+
+
 def main() -> None:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--create-invoice":
+        create_invoice_from_spec(sys.argv[2])
+        return
+
     with file_lock(SYNC_LOCK_PATH):
         env = load_env(ENV_PATH)
         token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
