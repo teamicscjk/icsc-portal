@@ -589,7 +589,7 @@ def create_invoice_from_spec(spec_path: str) -> None:
                 "invoice": {
                     "customerid": int(client_id),
                     "create_date": str(spec.get("create_date") or ""),
-                    "due_date": str(spec.get("due_date") or ""),
+                    "due_offset_days": max(0, (datetime.strptime(str(spec.get("due_date") or spec.get("create_date") or ""), "%Y-%m-%d").date() - datetime.strptime(str(spec.get("create_date") or ""), "%Y-%m-%d").date()).days) if spec.get("create_date") and spec.get("due_date") else 30,
                     "notes": sanitize_fb_text(str(spec.get("notes") or "")),
                     "lines": fb_lines,
                 }
