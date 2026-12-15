@@ -139,6 +139,7 @@ def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = 
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
+        "User-Agent": "ICSC-ROI-Portal/1.0",
     }
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -647,6 +648,14 @@ def create_invoice_from_spec(spec_path: str) -> None:
                 "amount": amount,
                 "billed_te_ids": billed_te_ids,
             }))
+        except urllib.error.HTTPError as exc:
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            print(json.dumps({"ok": False, "error": f"FreshBooks HTTP {exc.code}: {body or exc.reason}"}))
+            sys.exit(1)
         except Exception as exc:
             print(json.dumps({"ok": False, "error": str(exc)}))
             sys.exit(1)
