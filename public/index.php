@@ -1015,6 +1015,16 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function fmtDuration(hours) {
+      const totalMins = Math.round(Number(hours || 0) * 60);
+      if (totalMins <= 0) return '0m';
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      if (h > 0 && m > 0) return `${h}h ${m}m`;
+      if (h > 0) return `${h}h`;
+      return `${m}m`;
+    }
+
     async function revertBillable(id, code) {
       const ok = await appConfirm({
         title: `Revert ${code} to Billable`,
@@ -1287,7 +1297,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       if (unbilledSumEl) {
         const totHrs = unbilledLogs.reduce((acc, l) => acc + Number(l.hours || 0), 0);
         const totAmt = unbilledLogs.reduce((acc, l) => acc + Number(l.amount || 0), 0);
-        unbilledSumEl.textContent = `${unbilledLogs.length} entr${unbilledLogs.length === 1 ? 'y' : 'ies'} • ${totHrs.toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(totAmt)}`;
+        unbilledSumEl.textContent = `${unbilledLogs.length} entr${unbilledLogs.length === 1 ? 'y' : 'ies'} • ${fmtDuration(totHrs)} • ${fmtMoney(totAmt)}`;
       }
       const validUnbilledIds = new Set(allUnbilledLogs.map(l => Number(l.id)));
       for (const id of Array.from(SELECTED_UNBILLED_IDS)) {
@@ -1316,7 +1326,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               </td>
               <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(l.entity || '—')}</td>
               <td class="py-3 px-3 text-xs text-slate-700 dark:text-slate-300 max-w-md whitespace-pre-line">${escapeHtml(l.note || '—')}</td>
-              <td class="py-3 px-3 text-xs text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${Number(l.hours || 0).toFixed(2).replace(/\.00$/, '')}h</td>
+              <td class="py-3 px-3 text-xs text-right font-medium text-slate-900 dark:text-white whitespace-nowrap">${fmtDuration(l.hours || 0)}</td>
               <td class="py-3 px-4 text-xs text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${fmtMoney(l.amount || 0)}</td>
             </tr>
           `;
@@ -3452,7 +3462,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
       const hrs = selectedLogs.reduce((a, l) => a + Number(l.hours || 0), 0);
       const amt = selectedLogs.reduce((a, l) => a + Number(l.amount || 0), 0);
-      summary.textContent = `${selectedLogs.length} selected • ${hrs.toFixed(2).replace(/\.00$/, '')}h • ${fmtMoney(amt)}`;
+      summary.textContent = `${selectedLogs.length} selected • ${fmtDuration(hrs)} • ${fmtMoney(amt)}`;
       bar.classList.remove('hidden');
       if (selectAllCb) {
         const visibleCbs = document.querySelectorAll('.unbilled-row-cb');
@@ -3532,7 +3542,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
                 <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(l.code)}</span>${escapeHtml(l.title)}</div>
                 <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(desc)}</div>
               </td>
-              <td class="py-2 px-3 text-right whitespace-nowrap">${h.toFixed(2).replace(/\.00$/, '')}h</td>
+              <td class="py-2 px-3 text-right whitespace-nowrap">${fmtDuration(h)}</td>
               <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(r)}</td>
               <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(a)}</td>
             </tr>
@@ -3551,8 +3561,10 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           totH += Number(l.hours || 0);
           totA += Number(l.amount || 0);
           const dtStr = formatTimeLogDate(l.logged_at);
+          const durStr = fmtDuration(l.hours || 0);
           const n = String(l.note || '').trim();
-          const dated = dtStr ? (n ? `${dtStr}: ${n}` : dtStr) : n;
+          const prefix = dtStr ? `${dtStr} (${durStr})` : `(${durStr})`;
+          const dated = n ? `${prefix}: ${n}` : prefix;
           if (dated && !g.notes.includes(dated)) g.notes.push(dated);
         });
         rowsHtml = Array.from(grouped.values()).map(g => `
@@ -3561,7 +3573,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
               <div class="font-medium text-slate-900 dark:text-white"><span class="font-mono text-indigo-600 dark:text-indigo-400 mr-1">${escapeHtml(g.code)}</span>${escapeHtml(g.title)}</div>
               <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(g.notes.join(' | ') || '—')}</div>
             </td>
-            <td class="py-2 px-3 text-right whitespace-nowrap">${g.hours.toFixed(2).replace(/\.00$/, '')}h</td>
+            <td class="py-2 px-3 text-right whitespace-nowrap">${fmtDuration(g.hours)}</td>
             <td class="py-2 px-3 text-right whitespace-nowrap">${fmtMoney(g.rate)}</td>
             <td class="py-2 px-3 text-right font-semibold whitespace-nowrap">${fmtMoney(g.amount)}</td>
           </tr>
@@ -3569,7 +3581,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       }
 
       document.getElementById('gen-inv-lines-tbody').innerHTML = rowsHtml;
-      document.getElementById('gen-inv-total-hours').textContent = `${totH.toFixed(2).replace(/\.00$/, '')}h`;
+      document.getElementById('gen-inv-total-hours').textContent = fmtDuration(totH);
       document.getElementById('gen-inv-total-amount').textContent = fmtMoney(totA);
     }
 

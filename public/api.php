@@ -2306,10 +2306,14 @@ try {
                 }
             }
 
+            $minsTotal = (int)round($h * 60);
+            $durH = intdiv($minsTotal, 60);
+            $durM = $minsTotal % 60;
+            $durLabel = $minsTotal <= 0 ? '0m' : ($durH > 0 && $durM > 0 ? "{$durH}h {$durM}m" : ($durH > 0 ? "{$durH}h" : "{$durM}m"));
+
             $nText = trim((string)($sl['note'] ?? ''));
-            $datedNote = $dateLabel !== ''
-                ? ($nText !== '' ? "{$dateLabel}: {$nText}" : $dateLabel)
-                : $nText;
+            $prefix = $dateLabel !== '' ? "{$dateLabel} ({$durLabel})" : "({$durLabel})";
+            $datedNote = $nText !== '' ? "{$prefix}: {$nText}" : $prefix;
 
             if ($datedNote !== '' && !in_array($datedNote, $grouped[$pid]['notes'], true)) {
                 $grouped[$pid]['notes'][] = $datedNote;
