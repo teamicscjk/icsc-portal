@@ -1270,6 +1270,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           const isWo = Number(inv.written_off) === 1;
           const invStatusLabel = inv.status === 'pending' ? 'payment pending' : (inv.status || 'draft');
           const showPayBtn = !isWo && Boolean(inv.payment_url) && !['pending', 'paid'].includes(inv.status);
+          const showSendBtn = ROLE === 'admin' && !isWo && inv.status === 'draft';
           const woBtnHtml = ROLE === 'admin'
             ? `<button type="button" onclick="toggleInvoiceWriteOff(${Number(inv.id)}, ${isWo ? 0 : 1})" class="px-2.5 py-1 rounded ${isWo ? 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'} border text-xs mr-1">${isWo ? 'Restore' : 'Write Off'}</button>`
             : '';
@@ -1283,11 +1284,11 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
             <td class="py-3.5 px-3 text-xs font-semibold ${!isWo && Number(inv.outstanding || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtMoney(inv.outstanding || 0)}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
               <button type="button" onclick="openInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs mr-1">Details</button>
+              ${showSendBtn ? `<button type="button" onclick="openSendInvoiceModal(${Number(inv.id)})" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium mr-1">Send</button>` : ''}
               ${woBtnHtml}
               ${showPayBtn ? `<a href="${escapeHtml(inv.payment_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Pay</a>` : ''}
             </td>
-          </tr>
-        `;
+          </tr>`;
         }).join('') : `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">${searchQ ? 'No matching invoices.' : (writtenOffInvoices.length > 0 && !showWrittenOff ? `No active invoices (${writtenOffInvoices.length} written off hidden).` : 'No synced FreshBooks invoices found.')}</td></tr>`;
       }
 
@@ -2690,6 +2691,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
         <?php if ($user['role'] === 'admin'): ?>
         <button type="button" id="inv-modal-writeoff-btn" class="mr-auto px-3.5 py-1.5 rounded-lg border text-xs font-medium transition-colors"></button>
+        <button type="button" id="inv-modal-send-btn" class="hidden px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Send Invoice</button>
         <?php endif; ?>
         <button type="button" onclick="closeInvoiceModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Close</button>
         <a id="inv-modal-pay-link" href="#" target="_blank" rel="noopener" class="hidden px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Open / Pay in FreshBooks</a>
@@ -2773,6 +2775,17 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
           ? 'mr-auto px-3.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-medium transition-colors'
           : 'mr-auto px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition-colors';
         woBtn.onclick = () => toggleInvoiceWriteOff(Number(inv.id), isWo ? 0 : 1);
+      }
+
+      const sendBtn = document.getElementById('inv-modal-send-btn');
+      if (sendBtn) {
+        if (ROLE === 'admin' && !isWo) {
+          sendBtn.textContent = inv.status === 'draft' ? 'Send Invoice' : 'Send / Copy Link';
+          sendBtn.onclick = () => { closeInvoiceModal(); openSendInvoiceModal(Number(inv.id)); };
+          sendBtn.classList.remove('hidden');
+        } else {
+          sendBtn.classList.add('hidden');
+        }
       }
 
       document.getElementById('invoice-modal').classList.remove('hidden');
@@ -2898,6 +2911,7 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
         closeEditModal();
         closeScoreModal();
         closeInvoiceModal();
+        closeSendInvoiceModal();
         closeGenerateInvoiceModal();
         closeQuickLogModal();
         closeResolveClientActionModal();
@@ -3840,6 +3854,154 @@ $allowDevLogin = ($ENV['ALLOW_DEV_LOGIN'] ?? '0') === '1';
       } finally {
         btn.disabled = false;
         btn.textContent = origTxt;
+      }
+    }
+  </script>
+
+  <!-- SEND INVOICE MODAL -->
+  <div id="send-invoice-modal" onclick="if(event.target===this) closeSendInvoiceModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitSendInvoice(event, 'send_email')" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Send by Email</p>
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">Send Invoice <span id="send-inv-num" class="font-mono text-indigo-600 dark:text-indigo-400"></span></h3>
+        </div>
+        <button type="button" onclick="closeSendInvoiceModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+      </div>
+
+      <input type="hidden" id="send-inv-id">
+
+      <div id="send-inv-smtp-note" class="hidden bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded-xl p-3 text-xs text-amber-900 dark:text-amber-200">
+        <span class="font-bold">Note: Portal email sending is not set up yet (doesn't work yet).</span> Clicking <strong>Send Invoice</strong> will still mark the invoice as sent in FreshBooks and generate the payment link, or you can use <strong>Or mark sent &amp; copy link</strong> below.
+      </div>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-[72px_1fr] items-center gap-3">
+          <label for="send-inv-to" class="text-xs font-semibold text-slate-700 dark:text-slate-300 text-right">To:</label>
+          <input type="text" id="send-inv-to" required placeholder="billing@team-icsc.com" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div class="grid grid-cols-[72px_1fr] items-center gap-3">
+          <label for="send-inv-subject" class="text-xs font-semibold text-slate-700 dark:text-slate-300 text-right">Subject:</label>
+          <input type="text" id="send-inv-subject" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div class="grid grid-cols-[72px_1fr] items-start gap-3">
+          <label for="send-inv-message" class="text-xs font-semibold text-slate-700 dark:text-slate-300 text-right pt-2">Message:</label>
+          <textarea id="send-inv-message" rows="4" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div class="pl-[84px]">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="send-inv-attach-pdf" checked class="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500">
+            <span>Attach a PDF copy of this invoice</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" id="send-inv-link-btn" onclick="submitSendInvoice(event, 'mark_sent_only')" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Or mark sent &amp; copy link</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeSendInvoiceModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
+          <button type="submit" id="send-inv-submit-btn" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Send Invoice</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    function formatLongDate(isoStr) {
+      if (!isoStr) return 'upon receipt';
+      const parts = String(isoStr).split('-');
+      if (parts.length !== 3) return isoStr;
+      const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (isNaN(dt)) return isoStr;
+      return dt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    }
+
+    function openSendInvoiceModal(invId) {
+      const inv = (STATE.invoices || []).find(i => Number(i.id) === Number(invId));
+      if (!inv) return;
+
+      const invNum = inv.invoice_number || inv.fb_invoice_id || '';
+      document.getElementById('send-inv-id').value = String(inv.id);
+      document.getElementById('send-inv-num').textContent = invNum;
+      document.getElementById('send-inv-to').value = (STATE.settings && STATE.settings.billing_notify_email) ? STATE.settings.billing_notify_email : 'billing@team-icsc.com';
+      document.getElementById('send-inv-subject').value = `Kosakowski Design Services sent you an invoice (${invNum})`;
+      document.getElementById('send-inv-message').value = `Kosakowski Design Services sent you an invoice (${invNum}) for ${fmtMoney(inv.amount || 0)} that's due on ${formatLongDate(inv.due_date)}`;
+      document.getElementById('send-inv-attach-pdf').checked = true;
+
+      const smtpNote = document.getElementById('send-inv-smtp-note');
+      if (smtpNote) {
+        const smtpReady = Boolean(STATE.settings && STATE.settings.smtp_configured);
+        smtpNote.classList.toggle('hidden', smtpReady);
+      }
+
+      document.getElementById('send-invoice-modal').classList.remove('hidden');
+    }
+
+    function closeSendInvoiceModal() {
+      const m = document.getElementById('send-invoice-modal');
+      if (m) m.classList.add('hidden');
+    }
+
+    async function submitSendInvoice(e, mode) {
+      if (e && e.preventDefault) e.preventDefault();
+      const id = Number(document.getElementById('send-inv-id').value || 0);
+      const to = document.getElementById('send-inv-to').value.trim();
+      const subject = document.getElementById('send-inv-subject').value.trim();
+      const message = document.getElementById('send-inv-message').value.trim();
+      const attachPdf = document.getElementById('send-inv-attach-pdf').checked;
+      if (!id) return;
+
+      const submitBtn = document.getElementById('send-inv-submit-btn');
+      const linkBtn = document.getElementById('send-inv-link-btn');
+      const origSubmitTxt = submitBtn.textContent;
+      const origLinkTxt = linkBtn.textContent;
+      submitBtn.disabled = true;
+      linkBtn.disabled = true;
+      if (mode === 'mark_sent_only') {
+        linkBtn.textContent = 'Marking sent...';
+      } else {
+        submitBtn.textContent = 'Sending...';
+      }
+
+      try {
+        const res = await fetch('api.php?action=send_invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, mode, to, subject, message, attach_pdf: attachPdf }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to send invoice');
+
+        closeSendInvoiceModal();
+
+        if (mode === 'mark_sent_only') {
+          if (data.payment_url && navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(data.payment_url);
+              showToast(`Invoice #${data.invoice_number} marked sent & payment link copied!`, 'success');
+            } catch (_) {
+              showToast(`Invoice #${data.invoice_number} marked sent. Link: ${data.payment_url}`, 'success');
+            }
+          } else {
+            showToast(`Invoice #${data.invoice_number} marked sent${data.payment_url ? `: ${data.payment_url}` : '.'}`, 'success');
+          }
+        } else if (data.email_sent) {
+          showToast(`Invoice #${data.invoice_number} marked sent & emailed${data.pdf_attached ? ' with PDF' : ''}!`, 'success');
+        } else {
+          const reason = data.email_error || 'SMTP is not configured yet';
+          showToast(`Invoice #${data.invoice_number} marked sent in FreshBooks, but email was not sent (${reason}).`, 'warning');
+        }
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Send invoice failed', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        linkBtn.disabled = false;
+        submitBtn.textContent = origSubmitTxt;
+        linkBtn.textContent = origLinkTxt;
       }
     }
   </script>

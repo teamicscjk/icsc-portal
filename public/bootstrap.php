@@ -355,7 +355,7 @@ function smtp_encode_header(string $text): string {
     return $clean;
 }
 
-function send_smtp_mail(string|array $to, string $subject, string $textBody, ?string $htmlBody = null): array {
+function send_smtp_mail(string|array $to, string $subject, string $textBody, ?string $htmlBody = null, array $attachments = []): array {
     global $ENV;
     $rawList = is_array($to) ? $to : explode(',', $to);
     $recipients = [];
@@ -390,6 +390,25 @@ function send_smtp_mail(string|array $to, string $subject, string $textBody, ?st
         $err = 'SMTP credentials not configured in .env';
         notify_log('SKIPPED', $toLabel, $subject, $err);
         return ['ok' => false, 'sent' => false, 'skipped' => true, 'error' => $err, 'recipients' => $recipients];
+    }
+
+    $validAttachments = [];
+    foreach ($attachments as $att) {
+        if (!is_array($att)) {
+            continue;
+        }
+        $attName = trim((string)($att['filename'] ?? ''));
+        $attContent = (string)($att['content'] ?? '');
+        if ($attName === '' || $attContent === '') {
+            continue;
+        }
+        $attMime = trim((string)($att['mime'] ?? 'application/pdf')) ?: 'application/pdf';
+        $safeName = str_replace(["\r", "\n", '"'], ['', '', ''], basename($attName));
+        $validAttachments[] = [
+            'filename' => $safeName,
+            'mime'     => $attMime,
+            'content'  => $attContent,
+        ];
     }
 
     $fp = null;
@@ -454,8 +473,43 @@ function send_smtp_mail(string|array $to, string $subject, string $textBody, ?st
 
         $normText = str_replace(["\r\n", "\r"], "\n", $textBody);
         $normText = str_replace("\n", "\r\n", $normText);
+        $hasHtml = ($htmlBody !== null && trim($htmlBody) !== '');
 
-        if ($htmlBody !== null && trim($htmlBody) !== '') {
+        if (!empty($validAttachments)) {
+            $mixedBoundary = 'm_' . bin2hex(random_bytes(12));
+            $headers[] = "Content-Type: multipart/mixed; boundary=\"{$mixedBoundary}\"";
+            $body = "--{$mixedBoundary}\r\n";
+
+            if ($hasHtml) {
+                $altBoundary = 'b_' . bin2hex(random_bytes(12));
+                $normHtml = str_replace(["\r\n", "\r"], "\n", $htmlBody);
+                $normHtml = str_replace("\n", "\r\n", $normHtml);
+
+                $body .= "Content-Type: multipart/alternative; boundary=\"{$altBoundary}\"\r\n\r\n";
+                $body .= "--{$altBoundary}\r\n";
+                $body .= "Content-Type: text/plain; charset=UTF-8\r\n";
+                $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+                $body .= chunk_split(base64_encode($normText), 76, "\r\n") . "\r\n";
+                $body .= "--{$altBoundary}\r\n";
+                $body .= "Content-Type: text/html; charset=UTF-8\r\n";
+                $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+                $body .= chunk_split(base64_encode($normHtml), 76, "\r\n") . "\r\n";
+                $body .= "--{$altBoundary}--\r\n";
+            } else {
+                $body .= "Content-Type: text/plain; charset=UTF-8\r\n";
+                $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+                $body .= chunk_split(base64_encode($normText), 76, "\r\n") . "\r\n";
+            }
+
+            foreach ($validAttachments as $att) {
+                $body .= "--{$mixedBoundary}\r\n";
+                $body .= "Content-Type: {$att['mime']}; name=\"{$att['filename']}\"\r\n";
+                $body .= "Content-Disposition: attachment; filename=\"{$att['filename']}\"\r\n";
+                $body .= "Content-Transfer-Encoding: base64\r\n\r\n";
+                $body .= chunk_split(base64_encode($att['content']), 76, "\r\n") . "\r\n";
+            }
+            $body .= "--{$mixedBoundary}--\r\n";
+        } elseif ($hasHtml) {
             $boundary = 'b_' . bin2hex(random_bytes(12));
             $headers[] = "Content-Type: multipart/alternative; boundary=\"{$boundary}\"";
             $normHtml = str_replace(["\r\n", "\r"], "\n", $htmlBody);

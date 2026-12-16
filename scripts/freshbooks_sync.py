@@ -156,6 +156,27 @@ def fb_request(url: str, env: dict, method: str = "GET", payload: dict | None = 
         raise
 
 
+def fb_request_bytes(url: str, env: dict, accept: str = "application/pdf") -> bytes:
+    token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": accept,
+        "User-Agent": "ICSC-ROI-Portal/1.0",
+    }
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            new_token = refresh_fb_token(env)
+            headers["Authorization"] = f"Bearer {new_token}"
+            retry_req = urllib.request.Request(url, headers=headers, method="GET")
+            with urllib.request.urlopen(retry_req, timeout=30) as resp:
+                return resp.read()
+        raise
+
+
 def sync_invoices(cur: sqlite3.Cursor, env: dict, account_id: str, client_id: str) -> dict[str, tuple[str, str]]:
     invoiced_by_code: dict[str, tuple[str, str]] = {}
     base_inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices?search[customerid]={client_id}&search[vis_state]=0&include[]=lines&per_page=100"
@@ -661,9 +682,101 @@ def create_invoice_from_spec(spec_path: str) -> None:
             sys.exit(1)
 
 
+def mark_and_prepare_invoice_from_spec(spec_path: str) -> None:
+    with file_lock(SYNC_LOCK_PATH):
+        try:
+            env = load_env(ENV_PATH)
+            token = env.get("FRESHBOOKS_ACCESS_TOKEN", "")
+            account_id = env.get("FRESHBOOKS_ACCOUNT_ID", "")
+            default_client_id = env.get("FRESHBOOKS_CLIENT_ID_ICSC", "")
+
+            if not token or token.startswith("your_") or not account_id:
+                raise RuntimeError("FreshBooks credentials are not configured.")
+
+            spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+            fb_invoice_id = str(spec.get("fb_invoice_id") or "").strip()
+            if not fb_invoice_id:
+                raise RuntimeError("fb_invoice_id is required.")
+
+            inv_url = f"https://api.freshbooks.com/accounting/account/{account_id}/invoices/invoices/{fb_invoice_id}"
+            try:
+                res = fb_request(inv_url, env, method="PUT", payload={"invoice": {"action_mark_as_sent": True}})
+                inv = res.get("response", {}).get("result", {}).get("invoice") or res.get("invoice") or {}
+            except urllib.error.HTTPError as exc:
+                cur_res = fb_request(inv_url, env, method="GET")
+                inv = cur_res.get("response", {}).get("result", {}).get("invoice") or cur_res.get("invoice") or {}
+                cur_status = str(inv.get("v3_status") or inv.get("display_status") or "").lower()
+                if not inv or cur_status == "draft":
+                    raise exc
+
+            invoice_number = str(inv.get("invoice_number") or fb_invoice_id)
+            status = str(inv.get("v3_status") or inv.get("display_status") or "sent").lower()
+            payment_url = str((inv.get("direct_links") or {}).get("share_link") or "")
+            try:
+                sl_url = f"{inv_url}/share_link?share_method=share_link"
+                sl_res = fb_request(sl_url, env, method="GET")
+                sl_val = str(sl_res.get("response", {}).get("result", {}).get("share_link", {}).get("share_link") or "")
+                if sl_val:
+                    payment_url = sl_val
+            except Exception:
+                pass
+
+            download_pdf = bool(spec.get("download_pdf"))
+            pdf_path = str(spec.get("pdf_path") or "").strip()
+            pdf_downloaded = False
+            pdf_error = ""
+            if download_pdf and pdf_path:
+                try:
+                    pdf_bytes = fb_request_bytes(f"{inv_url}/pdf", env, accept="application/pdf")
+                    if pdf_bytes:
+                        Path(pdf_path).write_bytes(pdf_bytes)
+                        pdf_downloaded = True
+                except Exception as exc:
+                    pdf_error = str(exc)
+
+            db_path = Path(env.get("DB_PATH") or DB_PATH)
+            conn = sqlite3.connect(db_path, timeout=30)
+            conn.row_factory = sqlite3.Row
+            cur = conn.cursor()
+            client_id = str(spec.get("customerid") or default_client_id or "").strip()
+            if client_id:
+                sync_invoices(cur, env, account_id, client_id)
+            try:
+                cur.execute("UPDATE invoice_generations SET status = ? WHERE fb_invoice_id = ?", (status, fb_invoice_id))
+            except Exception:
+                pass
+            conn.commit()
+            conn.close()
+
+            print(json.dumps({
+                "ok": True,
+                "fb_invoice_id": fb_invoice_id,
+                "invoice_number": invoice_number,
+                "status": status,
+                "payment_url": payment_url,
+                "pdf_path": pdf_path,
+                "pdf_downloaded": pdf_downloaded,
+                "pdf_error": pdf_error,
+            }))
+        except urllib.error.HTTPError as exc:
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            print(json.dumps({"ok": False, "error": f"FreshBooks HTTP {exc.code}: {body or exc.reason}"}))
+            sys.exit(1)
+        except Exception as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            sys.exit(1)
+
+
 def main() -> None:
     if len(sys.argv) >= 3 and sys.argv[1] == "--create-invoice":
         create_invoice_from_spec(sys.argv[2])
+        return
+    if len(sys.argv) >= 3 and sys.argv[1] == "--mark-send-invoice":
+        mark_and_prepare_invoice_from_spec(sys.argv[2])
         return
 
     with file_lock(SYNC_LOCK_PATH):

@@ -976,6 +976,11 @@ try {
             ];
         }
 
+        $smtpUser = trim((string)($ENV['SMTP_USER'] ?? ($ENV['GMAIL_IMAP_USER'] ?? '')));
+        $smtpPass = (string)($ENV['SMTP_PASSWORD'] ?? ($ENV['GMAIL_IMAP_APP_PASSWORD'] ?? ''));
+        $smtpFrom = trim((string)($ENV['SMTP_FROM_EMAIL'] ?? $smtpUser));
+        $smtpConfigured = ($smtpUser !== '' && $smtpPass !== '' && !str_starts_with($smtpPass, 'your_') && filter_var($smtpFrom, FILTER_VALIDATE_EMAIL));
+
         echo json_encode([
             'user'         => $user,
             'settings'     => [
@@ -985,6 +990,7 @@ try {
                 'overdue_lock'                => $hideBilling ? false : (($settings['overdue_lock'] ?? '0') === '1'),
                 'billing_notify_email'        => $hideBilling ? '' : ($settings['billing_notify_email'] ?? 'billing@team-icsc.com'),
                 'email_notifications_enabled' => ($settings['email_notifications_enabled'] ?? '1') !== '0',
+                'smtp_configured'             => $user['role'] === 'admin' ? $smtpConfigured : false,
                 'last_fb_sync'                => $settings['last_fb_sync'] ?? '',
             ],
             'unbilled_wip'       => $hideBilling ? null : round($unbilledWip, 2),
@@ -2580,6 +2586,176 @@ try {
             'hours'      => $hours,
         ]);
         exit;
+    }
+
+    if ($action === 'send_invoice' && $method === 'POST') {
+        $adminUser = require_auth(['admin']);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $id = (int)($data['id'] ?? 0);
+        $mode = (($data['mode'] ?? 'send_email') === 'mark_sent_only') ? 'mark_sent_only' : 'send_email';
+        $to = trim((string)($data['to'] ?? ''));
+        $subject = trim((string)($data['subject'] ?? ''));
+        $message = trim((string)($data['message'] ?? ''));
+        $attachPdf = !isset($data['attach_pdf']) || !empty($data['attach_pdf']);
+
+        if ($id <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Valid invoice ID is required.']);
+            exit;
+        }
+
+        $invStmt = $db->prepare('SELECT * FROM invoices WHERE id = :id LIMIT 1');
+        $invStmt->execute([':id' => $id]);
+        $inv = $invStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$inv) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Invoice not found.']);
+            exit;
+        }
+        if (!empty($inv['written_off'])) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Written-off invoices cannot be sent.']);
+            exit;
+        }
+
+        if ($mode === 'send_email') {
+            $validRcpts = [];
+            foreach (explode(',', $to) as $addr) {
+                $cleanAddr = strtolower(trim($addr));
+                if ($cleanAddr !== '' && filter_var($cleanAddr, FILTER_VALIDATE_EMAIL)) {
+                    $validRcpts[] = $cleanAddr;
+                }
+            }
+            if (empty($validRcpts)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Please enter at least one valid recipient email address.']);
+                exit;
+            }
+            if ($subject === '') {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Email subject is required.']);
+                exit;
+            }
+        }
+
+        $fbInvoiceId = trim((string)($inv['fb_invoice_id'] ?? ''));
+        if ($fbInvoiceId === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Invoice is missing a FreshBooks ID.']);
+            exit;
+        }
+
+        $shouldDownloadPdf = ($mode === 'send_email' && $attachPdf);
+        $pdfPath = $shouldDownloadPdf ? (sys_get_temp_dir() . '/fb_inv_pdf_' . uniqid('', true) . '.pdf') : '';
+        $specFile = sys_get_temp_dir() . '/fb_send_' . uniqid('', true) . '.json';
+        file_put_contents($specFile, json_encode([
+            'fb_invoice_id' => $fbInvoiceId,
+            'download_pdf'  => $shouldDownloadPdf,
+            'pdf_path'      => $pdfPath,
+        ]));
+
+        $scriptPath = dirname(__DIR__) . '/scripts/freshbooks_sync.py';
+        $cmd = '/usr/bin/python3.12 ' . escapeshellarg($scriptPath) . ' --mark-send-invoice ' . escapeshellarg($specFile) . ' 2>&1';
+        $outLines = [];
+        $exitCode = 0;
+
+        try {
+            exec($cmd, $outLines, $exitCode);
+            if (file_exists($specFile)) {
+                @unlink($specFile);
+            }
+
+            $pyRes = null;
+            for ($i = count($outLines) - 1; $i >= 0; $i--) {
+                $lineTrim = trim($outLines[$i]);
+                if (str_starts_with($lineTrim, '{')) {
+                    $decoded = json_decode($lineTrim, true);
+                    if (is_array($decoded)) {
+                        $pyRes = $decoded;
+                        break;
+                    }
+                }
+            }
+
+            if ($exitCode !== 0 || !$pyRes || empty($pyRes['ok'])) {
+                $errMsg = $pyRes['error'] ?? (implode("\n", $outLines) ?: 'FreshBooks mark-as-sent failed.');
+                http_response_code(500);
+                echo json_encode(['ok' => false, 'error' => $errMsg]);
+                exit;
+            }
+
+            $invNum = (string)($pyRes['invoice_number'] ?: ($inv['invoice_number'] ?: $fbInvoiceId));
+            $status = (string)($pyRes['status'] ?: 'sent');
+            $paymentUrl = (string)($pyRes['payment_url'] ?: ($inv['payment_url'] ?? ''));
+
+            if ($mode === 'mark_sent_only') {
+                echo json_encode([
+                    'ok'             => true,
+                    'marked_sent'    => true,
+                    'email_sent'     => false,
+                    'email_skipped'  => false,
+                    'payment_url'    => $paymentUrl,
+                    'invoice_number' => $invNum,
+                    'status'         => $status,
+                ]);
+                exit;
+            }
+
+            $attachments = [];
+            if ($shouldDownloadPdf && $pdfPath !== '' && file_exists($pdfPath) && filesize($pdfPath) > 0) {
+                $pdfBytes = file_get_contents($pdfPath);
+                if ($pdfBytes !== false && $pdfBytes !== '') {
+                    $safeInvNum = preg_replace('/[^a-zA-Z0-9._-]/', '_', $invNum) ?: $fbInvoiceId;
+                    $attachments[] = [
+                        'filename' => "Invoice_{$safeInvNum}.pdf",
+                        'mime'     => 'application/pdf',
+                        'content'  => $pdfBytes,
+                    ];
+                }
+            }
+
+            $textBody = $message;
+            if ($paymentUrl !== '') {
+                $textBody .= ($textBody !== '' ? "\n\n" : '') . "View & Pay Invoice Online:\n{$paymentUrl}";
+            }
+
+            $msgHtml = nl2br(htmlspecialchars($message !== '' ? $message : "Kosakowski Design Services sent you an invoice ({$invNum})."));
+            $payBtnHtml = $paymentUrl !== ''
+                ? '<p style="margin-top:20px;"><a href="' . htmlspecialchars($paymentUrl) . '" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600;font-size:14px;">View &amp; Pay Invoice Online</a></p>'
+                    . '<p style="margin-top:10px;font-size:12px;color:#64748b;word-break:break-all;">Direct link: <a href="' . htmlspecialchars($paymentUrl) . '" style="color:#4f46e5;">' . htmlspecialchars($paymentUrl) . '</a></p>'
+                : '';
+
+            $htmlBody = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f8fafc;color:#0f172a;">'
+                . '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">'
+                . '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#4f46e5;margin-bottom:6px;">Kosakowski Design Services</div>'
+                . '<h2 style="margin:0 0 14px 0;font-size:18px;color:#0f172a;">Invoice ' . htmlspecialchars($invNum) . '</h2>'
+                . '<div style="font-size:14px;line-height:1.6;color:#334155;">' . $msgHtml . '</div>'
+                . $payBtnHtml
+                . '</div></div>';
+
+            $mailRes = send_smtp_mail($to, $subject, $textBody, $htmlBody, $attachments);
+
+            echo json_encode([
+                'ok'             => true,
+                'marked_sent'    => true,
+                'email_sent'     => (bool)$mailRes['sent'],
+                'email_skipped'  => (bool)($mailRes['skipped'] ?? false),
+                'email_error'    => (string)($mailRes['error'] ?? ''),
+                'payment_url'    => $paymentUrl,
+                'invoice_number' => $invNum,
+                'status'         => $status,
+                'pdf_attached'   => !empty($attachments),
+                'pdf_error'      => (string)($pyRes['pdf_error'] ?? ''),
+            ]);
+            exit;
+        } finally {
+            if ($specFile !== '' && file_exists($specFile)) {
+                @unlink($specFile);
+            }
+            if ($pdfPath !== '' && file_exists($pdfPath)) {
+                @unlink($pdfPath);
+            }
+        }
     }
 
     http_response_code(404);
